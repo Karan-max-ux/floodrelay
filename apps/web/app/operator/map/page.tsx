@@ -1207,6 +1207,56 @@ function OperatorMapContent() {
                 </div>
               )}
 
+              {/* Request Selector: Single source of truth for request-based route display */}
+              <div
+                className={`flex items-center ${hudCardClass} rounded-lg px-2.5 py-1 text-xs`}
+                data-testid="request-selector-container"
+              >
+                <span
+                  className={`mr-1.5 font-mono text-[10px] uppercase font-bold ${
+                    isLight ? 'text-slate-500' : 'text-slate-400'
+                  }`}
+                >
+                  Request:
+                </span>
+                <select
+                  data-testid="request-selector"
+                  value={selectedEntity?.type === 'incident' ? selectedEntity.item.id : ''}
+                  onChange={(e) => {
+                    const reqId = e.target.value;
+                    if (!reqId) {
+                      setSelectedEntity(null);
+                    } else {
+                      const req = requests.find((r) => r.id === reqId);
+                      if (req) {
+                        setSelectedEntity({ type: 'incident', item: req });
+                      }
+                    }
+                  }}
+                  className={`bg-transparent border-0 p-0 pr-4 text-xs font-semibold focus:ring-0 cursor-pointer max-w-[190px] truncate ${
+                    isLight ? 'text-slate-800' : 'text-slate-200'
+                  }`}
+                >
+                  <option
+                    value=""
+                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
+                  >
+                    None (No route displayed)
+                  </option>
+                  {requests.map((r) => (
+                    <option
+                      key={r.id}
+                      value={r.id}
+                      className={
+                        isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'
+                      }
+                    >
+                      {r.id} ({r.urgency} • {r.peopleCount} pax)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Route Mode Selector (Road Route vs Direct / Air) */}
               <div
                 className={`flex items-center ${hudCardClass} rounded-lg p-0.5 text-xs shadow-sm`}
@@ -1264,8 +1314,8 @@ function OperatorMapContent() {
                 </span>
               </button>
 
-              {/* Route Distance / Duration Summary Badge */}
-              {routeSummary.routeCount > 0 && (
+              {/* Route Distance / Duration Summary Badge - displayed ONLY when an active request route is selected */}
+              {selectedEntity?.type === 'incident' && activeRouteMetrics && (
                 <div
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border ${
                     isLight
@@ -1278,9 +1328,10 @@ function OperatorMapContent() {
                     {routeMode === 'DIRECT' ? 'airplanemode_active' : 'directions_car'}
                   </span>
                   <span>
-                    {activeRouteMetrics
-                      ? `Route (${activeRouteForIncident?.resourceId}) • ${formatDistanceKm(activeRouteMetrics.distanceKm)} • ${formatDurationMinutes(activeRouteMetrics.durationMinutes)} • ${getRouteSourceLabel(activeRouteMetrics.source, routeMode)}`
-                      : `${routeSummary.routeCount} Route(s) • ${formatDistanceKm(routeSummary.totalDistanceKm)} • ${formatDurationMinutes(routeSummary.totalDurationMinutes)} • ${getRouteSourceLabel(routeSummary.overallSource, routeMode)}`}
+                    Route ({activeRouteForIncident?.resourceId}) •{' '}
+                    {formatDistanceKm(activeRouteMetrics.distanceKm)} •{' '}
+                    {formatDurationMinutes(activeRouteMetrics.durationMinutes)} •{' '}
+                    {getRouteSourceLabel(activeRouteMetrics.source, routeMode)}
                   </span>
                 </div>
               )}

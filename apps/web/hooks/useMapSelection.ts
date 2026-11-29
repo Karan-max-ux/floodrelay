@@ -7,12 +7,26 @@ import type { SelectedMapEntity } from '@/components/operator/map/LeafletMapCanv
 export interface UseMapSelectionProps {
   requests: RescueRequest[];
   requestedId: string | null;
+  autoSelectDefault?: boolean;
 }
 
-export function useMapSelection({ requests, requestedId }: UseMapSelectionProps) {
-  const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(null);
-  const focusedRequestIdRef = useRef<string | null>(null);
+export function useMapSelection({
+  requests,
+  requestedId,
+  autoSelectDefault = false,
+}: UseMapSelectionProps) {
+  const focusedRequestIdRef = useRef<string | null>(requestedId);
   const hasInitializedDefaultRef = useRef(false);
+
+  const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(() => {
+    if (requestedId && requests.length > 0) {
+      const target = requests.find((r) => r.id === requestedId);
+      if (target) {
+        return { type: 'incident', item: target };
+      }
+    }
+    return null;
+  });
 
   useEffect(() => {
     if (requests.length === 0) return;
@@ -29,15 +43,15 @@ export function useMapSelection({ requests, requestedId }: UseMapSelectionProps)
       focusedRequestIdRef.current = requestedId;
     }
 
-    // 2. Default fallback selection when no requestedId query param is present
-    if (!requestedId && !hasInitializedDefaultRef.current) {
+    // 2. Default fallback selection only when explicitly opted in (disabled by default)
+    if (autoSelectDefault && !requestedId && !hasInitializedDefaultRef.current) {
       hasInitializedDefaultRef.current = true;
       const firstCritical = requests.find((r) => r.urgency === 'CRITICAL') || requests[0];
       if (firstCritical) {
         setSelectedEntity({ type: 'incident', item: firstCritical });
       }
     }
-  }, [requests, requestedId]);
+  }, [requests, requestedId, autoSelectDefault]);
 
   return { selectedEntity, setSelectedEntity, focusedRequestIdRef, hasInitializedDefaultRef };
 }
