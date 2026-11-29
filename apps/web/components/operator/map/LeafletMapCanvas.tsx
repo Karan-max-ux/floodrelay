@@ -421,18 +421,24 @@ export default function LeafletMapCanvas({
     return map;
   }, [resourceTypeMap, stagedFleet]);
 
-  // Track currently selected incident ID to highlight its route
+  // Track currently selected incident ID: request routes are ONLY displayed when an incident request is selected
   const selectedIncidentId = selectedEntity?.type === 'incident' ? selectedEntity.item.id : null;
 
-  // Assignment polyline vectors (road-following OSRM segments when available, straight-line fallback/policy)
+  // Assignment polyline vectors (displayed ONLY when an incident request is selected, showing ONLY its associated route)
   const renderedRoutes = useMemo(() => {
-    if (!layers.routes || !selectedAssignment?.routes) return [];
+    // If routes layer is disabled, no assignment routes exist, or no incident request is selected: render NO routes
+    if (!layers.routes || !selectedAssignment?.routes || !selectedIncidentId) return [];
 
-    return selectedAssignment.routes.map((route) => {
-      const servesSelectedIncident = selectedIncidentId
-        ? (route.servedRequestIds && route.servedRequestIds.includes(selectedIncidentId)) ||
-          (route.stops && route.stops.some((s) => s.targetId === selectedIncidentId))
-        : false;
+    // Filter strictly to the route(s) associated with the selected request
+    const matchingRoutes = selectedAssignment.routes.filter((route) => {
+      return Boolean(
+        (route.servedRequestIds && route.servedRequestIds.includes(selectedIncidentId)) ||
+        (route.stops && route.stops.some((s) => s.targetId === selectedIncidentId)),
+      );
+    });
+
+    return matchingRoutes.map((route) => {
+      const servesSelectedIncident = true;
 
       const originStop =
         route.stops?.find((s) => s.type === 'DEPOT' || s.stopNumber === 0) || route.stops?.[0];
@@ -585,7 +591,9 @@ export default function LeafletMapCanvas({
                 position={[req.lat, req.lng]}
                 icon={getIncidentIcon(req.urgency, req.peopleCount, isSelected)}
                 eventHandlers={{
-                  click: () => onSelectEntity({ type: 'incident', item: req }),
+                  click: () => {
+                    onSelectEntity(isSelected ? null : { type: 'incident', item: req });
+                  },
                 }}
               >
                 <Popup className="custom-leaflet-popup">
@@ -619,7 +627,9 @@ export default function LeafletMapCanvas({
                 position={[craft.lat, craft.lng]}
                 icon={getCraftIcon(craft.name, isSelected, craft.type)}
                 eventHandlers={{
-                  click: () => onSelectEntity({ type: 'craft', item: craft }),
+                  click: () => {
+                    onSelectEntity(isSelected ? null : { type: 'craft', item: craft });
+                  },
                 }}
               >
                 <Popup>
@@ -648,7 +658,9 @@ export default function LeafletMapCanvas({
                 position={[shelter.lat, shelter.lng]}
                 icon={getShelterIcon(shelter.name, isSelected)}
                 eventHandlers={{
-                  click: () => onSelectEntity({ type: 'shelter', item: shelter }),
+                  click: () => {
+                    onSelectEntity(isSelected ? null : { type: 'shelter', item: shelter });
+                  },
                 }}
               >
                 <Popup>
@@ -667,40 +679,22 @@ export default function LeafletMapCanvas({
             );
           })}
 
-        {/* 4. ASSIGNMENT ROUTE POLYLINES */}
+        {/* 4. ASSIGNMENT ROUTE POLYLINES (Displayed ONLY for selected request) */}
         {layers.routes &&
           renderedRoutes.map((routeItem) => {
-            const hasFocusedIncident = Boolean(selectedIncidentId);
-            const isHighlighted = routeItem.servesSelectedIncident;
-
             return routeItem.segments.map((seg) => {
               if (!seg.positions || seg.positions.length < 2) {
                 return null;
               }
-
-              const polylineOpacity = hasFocusedIncident
-                ? isHighlighted
-                  ? 1.0
-                  : 0.35
-                : seg.style.opacity;
-              const polylineWeight = hasFocusedIncident
-                ? isHighlighted
-                  ? seg.style.weight + 2
-                  : Math.max(2, seg.style.weight - 1)
-                : seg.style.weight;
 
               return (
                 <Polyline
                   key={seg.key}
                   positions={seg.positions}
                   pathOptions={{
-                    color: isHighlighted
-                      ? tileTheme === 'standard'
-                        ? '#1d4ed8'
-                        : '#60a5fa'
-                      : seg.style.color,
-                    weight: polylineWeight,
-                    opacity: polylineOpacity,
+                    color: tileTheme === 'standard' ? '#1d4ed8' : '#60a5fa',
+                    weight: seg.style.weight + 2,
+                    opacity: 1.0,
                     lineCap: 'round',
                     lineJoin: 'round',
                     ...(seg.style.dashArray ? { dashArray: seg.style.dashArray } : {}),

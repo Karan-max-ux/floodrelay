@@ -139,13 +139,16 @@ export function MapInspectorDrawer({
               </div>
             </div>
           ) : (
-            <div className="p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2">
+            <div
+              className="p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2"
+              data-testid="unassigned-route-notice"
+            >
               <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
                 info
               </span>
               <span className="text-[11px] leading-tight">
-                No active route assignment serving this incident. Click{' '}
-                <strong>Plan Assignment</strong> below to calculate rescue mission.
+                No route assigned to this request yet. Click <strong>Plan Assignment</strong> below
+                to calculate rescue mission.
               </span>
             </div>
           )}

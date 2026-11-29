@@ -165,7 +165,7 @@ describe('Phase 8C — Operator Tactical Map Component Rendering & Provenance Gu
       },
     };
 
-    const html = renderToString(
+    const htmlUnselected = renderToString(
       React.createElement(LeafletMapCanvas, {
         requests: [realIncident],
         stagedFleet: STAGED_SECTOR_FLEET,
@@ -188,34 +188,62 @@ describe('Phase 8C — Operator Tactical Map Component Rendering & Provenance Gu
       }),
     );
 
-    // 1. Initial centre matches centralised REGION_CONFIG tactical demo centre
+    // Initial centre matches centralised REGION_CONFIG tactical demo centre
     expect(capturedMapProps).toHaveLength(1);
     expect(capturedMapProps[0]?.center).toEqual(TACTICAL_MAP_DEFAULT_CENTRE);
     expect(capturedMapProps[0]?.zoom).toBe(TACTICAL_MAP_DEFAULT_ZOOM);
 
-    // 2. Incident + fleet + shelter markers all render at exact coordinates
+    // Incident + fleet + shelter markers all render at exact coordinates
     expect(capturedMarkers).toHaveLength(
       1 + STAGED_SECTOR_FLEET.length + STAGED_SECTOR_SHELTERS.length,
     );
     expect(capturedMarkers[0]?.position).toEqual([realIncident.lat, realIncident.lng]);
 
-    // 3. Backend-supplied OSRM route geometry is rendered verbatim without rebasing
-    expect(capturedPolylines).toHaveLength(1);
-    expect(capturedPolylines[0]?.positions).toEqual(backendOsrmCoords);
+    // Initial unselected state: NO routes rendered by default
+    expect(capturedPolylines).toHaveLength(0);
 
-    // 4. Reference blocked zone polygon renders at exact vertices
+    // Provenance labels & no false active shelter status in unselected state
+    expect(htmlUnselected).toContain('REAL / REPORTED');
+    expect(htmlUnselected).toContain('SIMULATED • Reference Fleet (Demo Only)');
+    expect(htmlUnselected).toContain('SIMULATED • Unverified Reference');
+    expect(htmlUnselected).toContain('SIMULATED • Synthetic Reference Hazard');
+    expect(htmlUnselected).not.toContain('Open — Primary Relief Camp');
+    expect(htmlUnselected).not.toContain('Open — Community Relief Centre');
+
+    // Reference blocked zone polygon renders at exact vertices
     expect(capturedPolygons).toHaveLength(STAGED_SECTOR_BLOCKED_ZONES.length);
     expect(capturedPolygons[0]?.positions).toEqual(
       STAGED_SECTOR_BLOCKED_ZONES[0]!.polygon.map((p) => [p.lat, p.lng]),
     );
 
-    // 5. Provenance labels & no false active shelter status
-    expect(html).toContain('REAL / REPORTED');
-    expect(html).toContain('SIMULATED • Reference Fleet (Demo Only)');
-    expect(html).toContain('SIMULATED • Unverified Reference');
-    expect(html).toContain('SIMULATED • Synthetic Reference Hazard');
-    expect(html).not.toContain('Open — Primary Relief Camp');
-    expect(html).not.toContain('Open — Community Relief Centre');
+    // When incident is selected: Backend-supplied OSRM route geometry is rendered verbatim without rebasing
+    capturedPolylines.length = 0;
+    const htmlSelected = renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [realIncident],
+        stagedFleet: STAGED_SECTOR_FLEET,
+        stagedShelters: STAGED_SECTOR_SHELTERS,
+        selectedAssignment: assignment,
+        blockedZones: STAGED_SECTOR_BLOCKED_ZONES,
+        layers: {
+          incidents: true,
+          craft: true,
+          shelters: true,
+          routes: true,
+          blockages: true,
+          repairOverlay: false,
+          floodForecast: false,
+        },
+        urgencyFilter: 'ALL',
+        selectedEntity: { type: 'incident', item: realIncident },
+        onSelectEntity: () => {},
+        tileTheme: 'standard',
+      }),
+    );
+
+    expect(capturedPolylines).toHaveLength(1);
+    expect(capturedPolylines[0]?.positions).toEqual(backendOsrmCoords);
+    expect(htmlSelected).toContain('Serves Selected Request');
   });
 
   it('renders NO polyline in ROAD mode when road vehicle OSRM routing fails (Confirmed Failure Policy)', () => {
@@ -385,7 +413,7 @@ describe('Phase 8C — Operator Tactical Map Component Rendering & Provenance Gu
           floodForecast: false,
         },
         urgencyFilter: 'ALL',
-        selectedEntity: null,
+        selectedEntity: { type: 'incident', item: realIncident },
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'DIRECT',
@@ -521,9 +549,11 @@ describe('Phase 8C — Operator Tactical Map Component Rendering & Provenance Gu
       }),
     );
 
-    // Both routes rendered, but the selected incident's route popup indicates it serves the request
-    expect(capturedPolylines).toHaveLength(2);
+    // Only the route serving selected incidentA is rendered; truck-B route is hidden
+    expect(capturedPolylines).toHaveLength(1);
     expect(html).toContain('Serves Selected Request');
+    expect(html).toContain('truck-A');
+    expect(html).not.toContain('truck-B');
   });
 
   it('renders Google Maps-style repair route with casing beneath main polyline, start/dest markers, and popup', () => {
@@ -867,24 +897,77 @@ describe('Phase 8C — Operator Tactical Map Component Rendering & Provenance Gu
       }),
     );
 
-    // Expect 2 route polylines rendered: 1 boat (dashed) + 1 truck (solid)
-    expect(capturedPolylines).toHaveLength(2);
+    // 1. With truck incident selected: renders ONLY the truck's solid OSRM polyline
+    expect(capturedPolylines).toHaveLength(1);
+    const truckPolyline = capturedPolylines[0]!;
+    expect((truckPolyline.pathOptions as Record<string, unknown>).dashArray).toBeUndefined();
+    expect((truckPolyline.pathOptions as Record<string, unknown>).color).toBe('#1d4ed8');
+    expect((truckPolyline.pathOptions as Record<string, unknown>).opacity).toBe(1.0);
 
-    const boatPolyline = capturedPolylines.find(
-      (p) => (p.pathOptions as Record<string, unknown>).dashArray !== undefined,
+    // 2. When switching to boat incident: renders ONLY the boat's dashed transit vector
+    capturedPolylines.length = 0;
+    renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [
+          {
+            id: 'req-boat-incident',
+            lat: 28.65,
+            lng: 77.23,
+            peopleCount: 3,
+            urgency: 'CRITICAL',
+            createdAt: '2026-11-22T00:00:00.000Z',
+            source: 'REPORTED',
+          },
+        ],
+        stagedFleet: [
+          {
+            id: 'res_in_ncr_live_1',
+            name: 'Delhi Boat Live 1',
+            type: 'BOAT',
+            capacity: 6,
+            speedKmH: 25,
+            lat: 28.66,
+            lng: 77.24,
+            depotName: 'Yamuna Ghat Depot',
+            source: 'REAL',
+            status: 'AVAILABLE',
+          },
+        ],
+        stagedShelters: STAGED_SECTOR_SHELTERS,
+        selectedAssignment: assignment as unknown as AssignmentRecord,
+        selectedRepairAssignment: null,
+        activeRepairRouteIndex: 0,
+        layers: {
+          incidents: true,
+          craft: true,
+          shelters: true,
+          routes: true,
+          blockages: false,
+          repairOverlay: false,
+          floodForecast: false,
+        },
+        urgencyFilter: 'ALL',
+        selectedEntity: {
+          type: 'incident',
+          item: {
+            id: 'req-boat-incident',
+            lat: 28.65,
+            lng: 77.23,
+            peopleCount: 3,
+            urgency: 'CRITICAL',
+            createdAt: '2026-11-22T00:00:00.000Z',
+            source: 'REPORTED',
+          },
+        },
+        onSelectEntity: () => {},
+        tileTheme: 'standard',
+        routeMode: 'ROAD',
+      }),
     );
-    const truckPolyline = capturedPolylines.find(
-      (p) => (p.pathOptions as Record<string, unknown>).dashArray === undefined,
-    );
 
-    expect(boatPolyline).toBeDefined();
-    expect(truckPolyline).toBeDefined();
-
-    // Truck polyline is highlighted because it serves the selected incident req-fe0bd693
-    expect((truckPolyline!.pathOptions as Record<string, unknown>).color).toBe('#1d4ed8');
-    expect((truckPolyline!.pathOptions as Record<string, unknown>).opacity).toBe(1.0);
-
-    // Boat polyline is dimmed because it serves another request
-    expect((boatPolyline!.pathOptions as Record<string, unknown>).opacity).toBe(0.35);
+    expect(capturedPolylines).toHaveLength(1);
+    const boatPolyline = capturedPolylines[0]!;
+    expect((boatPolyline.pathOptions as Record<string, unknown>).dashArray).toBeDefined();
+    expect((boatPolyline.pathOptions as Record<string, unknown>).opacity).toBe(1.0);
   });
 });
