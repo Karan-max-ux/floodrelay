@@ -284,8 +284,46 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     expect(markerPositions).toContainEqual([reqUnassigned.lat, reqUnassigned.lng]);
   });
 
-  // 3. Selecting Request 1 displays only Request 1's route and hides others
-  it("Requirement 3: Selecting Request 1 displays ONLY Request 1's route", () => {
+  // 3. Step 1: Selecting Request 1 alone does NOT display all associated routes automatically
+  it('Requirement 3 (Step 1): Selecting Request 1 alone displays 0 routes and prompts to select a rescue resource', () => {
+    capturedPolylines.length = 0;
+
+    // Render with Request 1 selected but NO resource selected yet (Step 1)
+    renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [req1, req2, reqUnassigned],
+        stagedFleet: STAGED_SECTOR_FLEET,
+        stagedShelters: STAGED_SECTOR_SHELTERS,
+        selectedAssignment: assignment,
+        blockedZones: STAGED_SECTOR_BLOCKED_ZONES,
+        layers: defaultLayers,
+        urgencyFilter: 'ALL',
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: null,
+        onSelectEntity: () => {},
+        tileTheme: 'standard',
+        routeMode: 'ROAD',
+      }),
+    );
+
+    // Step 1: Exactly 0 polylines rendered automatically
+    expect(capturedPolylines).toHaveLength(0);
+
+    // Inspector Drawer displays prompt: "Select a rescue resource to view its route."
+    const drawerHtml = renderToString(
+      React.createElement(MapInspectorDrawer, {
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: null,
+        onClose: () => {},
+        assignedRoute: null,
+      }),
+    );
+    expect(drawerHtml).toContain('select-resource-notice');
+    expect(drawerHtml).toContain('Select a rescue resource to view its route.');
+  });
+
+  // 4. Step 2: Selecting an individual resource displays ONLY that request-to-resource route
+  it('Requirement 4 (Step 2): Selecting Request 1 + Delhi Rescue Truck displays ONLY Request 1 → Delhi Rescue Truck route', () => {
     capturedPolylines.length = 0;
 
     const html = renderToString(
@@ -298,61 +336,177 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
         layers: defaultLayers,
         urgencyFilter: 'ALL',
         selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',
       }),
     );
 
-    // Only 1 route polyline rendered (Request 1's route)
+    // Step 2: Exactly 1 route polyline rendered (Request 1 -> Delhi Rescue Truck)
     expect(capturedPolylines).toHaveLength(1);
     expect(capturedPolylines[0]?.positions).toEqual(assignment.routes![0]?.geometry?.coordinates);
 
     // Verifies Unit is truck 1 serving Request 1
     expect(html).toContain('Serves Selected Request');
     expect(html).toContain('res_truck_ncr_1');
-    expect(html).not.toContain('res_in_ncr_live_1');
+    expect(html).not.toContain('res-boat-01');
+
+    // Drawer displays active route card
+    const drawerHtml = renderToString(
+      React.createElement(MapInspectorDrawer, {
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
+        onClose: () => {},
+        assignedRoute: assignment.routes![0],
+        assignedResourceName: 'Delhi Rescue Truck 1',
+        assignedResourceType: 'HIGH_WATER_VEHICLE',
+        routeMetrics: {
+          distanceKm: 4.8,
+          durationMinutes: 12,
+          pickupsCount: 1,
+          dropoffsCount: 1,
+          stopsCount: 2,
+          vertexCount: 4,
+          isRoadRouted: true,
+          source: 'OSRM',
+        },
+      }),
+    );
+    expect(drawerHtml).toContain('active-route-card');
+    expect(drawerHtml).toContain('Active Route Assigned');
+    expect(drawerHtml).toContain('Delhi Rescue Truck 1');
   });
 
-  // 4 & 5. Selecting Request 2 replaces Request 1's route; no other routes visible
-  it("Requirements 4 & 5: Selecting Request 2 replaces Request 1's route, leaving no other routes visible", () => {
+  // 5. Route replacement behavior across resources: Truck -> Boat -> Camp
+  it('Requirement 5: Route replacement behavior: clicking different resources replaces the active route', () => {
+    // 5A: Request 1 + Delhi Rescue Truck -> shows truck route
     capturedPolylines.length = 0;
-
-    const html = renderToString(
+    renderToString(
       React.createElement(LeafletMapCanvas, {
-        requests: [req1, req2, reqUnassigned],
+        requests: [req1, req2],
         stagedFleet: STAGED_SECTOR_FLEET,
         stagedShelters: STAGED_SECTOR_SHELTERS,
         selectedAssignment: assignment,
-        blockedZones: STAGED_SECTOR_BLOCKED_ZONES,
+        blockedZones: [],
         layers: defaultLayers,
         urgencyFilter: 'ALL',
-        selectedEntity: { type: 'incident', item: req2 },
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',
       }),
     );
-
-    // Only 1 route polyline rendered (Request 2's route)
     expect(capturedPolylines).toHaveLength(1);
-    expect(capturedPolylines[0]?.positions).toEqual(assignment.routes![1]?.geometry?.coordinates);
+    expect(capturedPolylines[0]?.positions).toEqual(assignment.routes![0]?.geometry?.coordinates);
 
-    // Request 1's route is completely gone, only Request 2's route is rendered
-    expect(html).toContain('Serves Selected Request');
-    expect(html).toContain('res-boat-01');
-    expect(html).not.toContain('res_truck_ncr_1');
-  });
-
-  // 6. Clicking the selected request again deselects it and hides its route
-  it('Requirement 6: Clicking the selected request marker toggles selection to null and hides the route', () => {
-    capturedMarkers.length = 0;
-    const onSelectEntity = vi.fn();
-
-    // Render with req1 currently selected
+    // 5B: Click Delhi Rescue Boat (res-boat-01) -> res-boat-01 does NOT serve req1
+    // Removes truck route, renders 0 routes, and displays "No route available for this request and resource."
+    capturedPolylines.length = 0;
     renderToString(
       React.createElement(LeafletMapCanvas, {
         requests: [req1, req2],
+        stagedFleet: STAGED_SECTOR_FLEET,
+        stagedShelters: STAGED_SECTOR_SHELTERS,
+        selectedAssignment: assignment,
+        blockedZones: [],
+        layers: defaultLayers,
+        urgencyFilter: 'ALL',
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res-boat-01',
+        onSelectEntity: () => {},
+        tileTheme: 'standard',
+        routeMode: 'ROAD',
+      }),
+    );
+    expect(capturedPolylines).toHaveLength(0); // 0 routes rendered!
+
+    const boatDrawerHtml = renderToString(
+      React.createElement(MapInspectorDrawer, {
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res-boat-01',
+        onClose: () => {},
+        assignedRoute: null,
+      }),
+    );
+    expect(boatDrawerHtml).toContain('no-route-available-notice');
+    expect(boatDrawerHtml).toContain('No route available for this request and resource.');
+
+    // 5C: Click Delhi Camp Live (shelter-01) -> shelter-01 is the dropoff for req1's route
+    // Shows only Request 1 -> Delhi Camp Live route
+    capturedPolylines.length = 0;
+    renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [req1, req2],
+        stagedFleet: STAGED_SECTOR_FLEET,
+        stagedShelters: STAGED_SECTOR_SHELTERS,
+        selectedAssignment: assignment,
+        blockedZones: [],
+        layers: defaultLayers,
+        urgencyFilter: 'ALL',
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'shelter-01',
+        onSelectEntity: () => {},
+        tileTheme: 'standard',
+        routeMode: 'ROAD',
+      }),
+    );
+    expect(capturedPolylines).toHaveLength(1);
+    expect(capturedPolylines[0]?.positions).toEqual(assignment.routes![0]?.geometry?.coordinates);
+  });
+
+  // 6. Deselection behavior: clicking the selected resource again deselects it and hides the route
+  it('Requirement 6: Clicking the selected resource again deselects the resource, hides the route, and keeps request active', () => {
+    capturedMarkers.length = 0;
+    const onSelectResource = vi.fn();
+
+    // Render with req1 and truck selected
+    renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [req1],
+        stagedFleet: [
+          {
+            id: 'res_truck_ncr_1',
+            name: 'Delhi Rescue Truck 1',
+            type: 'HIGH_WATER_VEHICLE',
+            capacity: 15,
+            speedKmH: 40,
+            lat: 28.66,
+            lng: 77.22,
+            status: 'AVAILABLE',
+            depotName: 'Depot',
+          },
+        ],
+        stagedShelters: [],
+        selectedAssignment: assignment,
+        blockedZones: [],
+        layers: defaultLayers,
+        urgencyFilter: 'ALL',
+        selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
+        onSelectEntity: () => {},
+        onSelectResource,
+        tileTheme: 'standard',
+        routeMode: 'ROAD',
+      }),
+    );
+
+    // Find the marker corresponding to the craft
+    const truckMarker = capturedMarkers.find(
+      (m) => Array.isArray(m.position) && m.position[0] === 28.66 && m.position[1] === 77.22,
+    );
+    expect(truckMarker).toBeDefined();
+
+    // Clicking the already-selected resource toggles it off (calls onSelectResource(null))
+    truckMarker?.eventHandlers?.click?.();
+    expect(onSelectResource).toHaveBeenCalledWith(null);
+
+    // When resource is toggled to null, verify 0 routes are rendered
+    capturedPolylines.length = 0;
+    renderToString(
+      React.createElement(LeafletMapCanvas, {
+        requests: [req1],
         stagedFleet: [],
         stagedShelters: [],
         selectedAssignment: assignment,
@@ -360,37 +514,8 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
         layers: defaultLayers,
         urgencyFilter: 'ALL',
         selectedEntity: { type: 'incident', item: req1 },
-        onSelectEntity,
-        tileTheme: 'standard',
-        routeMode: 'ROAD',
-      }),
-    );
-
-    // Find the marker corresponding to req1
-    const req1Marker = capturedMarkers.find(
-      (m) => Array.isArray(m.position) && m.position[0] === req1.lat && m.position[1] === req1.lng,
-    );
-    expect(req1Marker).toBeDefined();
-
-    // Trigger click on the already-selected marker
-    req1Marker?.eventHandlers?.click?.();
-
-    // It must toggle selection to null!
-    expect(onSelectEntity).toHaveBeenCalledWith(null);
-
-    // When deselecting (selectedEntity = null), verify route is hidden
-    capturedPolylines.length = 0;
-    renderToString(
-      React.createElement(LeafletMapCanvas, {
-        requests: [req1, req2],
-        stagedFleet: [],
-        stagedShelters: [],
-        selectedAssignment: assignment,
-        blockedZones: [],
-        layers: defaultLayers,
-        urgencyFilter: 'ALL',
-        selectedEntity: null,
-        onSelectEntity,
+        selectedResourceId: null,
+        onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',
       }),
@@ -405,6 +530,7 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     const html = renderToString(
       React.createElement(MapInspectorDrawer, {
         selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
         onClose: handleClose,
         assignedRoute: assignment.routes![0],
         assignedResourceName: 'Delhi Rescue Truck 1',
@@ -438,8 +564,8 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     expect(defaultHtml).toContain('Click any distress ticket, rescue craft, or shelter marker');
   });
 
-  // 8. Requests without assignments do not cause errors and display clear unassigned notice
-  it('Requirement 8: Request without assignment renders zero routes and displays "No route assigned to this request yet."', () => {
+  // 8. Requests without assignments or with unmatched resources display clear notices
+  it('Requirement 8: Request without resource route renders zero routes and displays appropriate notice', () => {
     capturedPolylines.length = 0;
 
     // Canvas render with unassigned request selected
@@ -453,35 +579,33 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
         layers: defaultLayers,
         urgencyFilter: 'ALL',
         selectedEntity: { type: 'incident', item: reqUnassigned },
+        selectedResourceId: 'res_truck_ncr_1',
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',
       }),
     );
 
-    // No route geometry drawn for unassigned request
+    // No route geometry drawn for unmatched request-resource pair
     expect(capturedPolylines).toHaveLength(0);
 
-    // Inspector Drawer shows clear notice without errors
+    // When resource was selected but no route exists: "No route available for this request and resource."
     const drawerHtml = renderToString(
       React.createElement(MapInspectorDrawer, {
         selectedEntity: { type: 'incident', item: reqUnassigned },
+        selectedResourceId: 'res_truck_ncr_1',
         onClose: () => {},
         assignedRoute: null,
-        assignedResourceName: null,
-        assignedResourceType: null,
-        routeMetrics: null,
       }),
     );
 
-    expect(drawerHtml).toContain('unassigned-route-notice');
-    expect(drawerHtml).toContain('No route assigned to this request yet.');
-    expect(drawerHtml).toContain('Plan Assignment');
+    expect(drawerHtml).toContain('no-route-available-notice');
+    expect(drawerHtml).toContain('No route available for this request and resource.');
   });
 
   // 9. Boat and helicopter routing retain their existing behaviour
   it('Requirement 9: Boat and helicopter routing retain dashed transit vector while road vehicles retain solid line', () => {
-    // 9A: Road Truck Route for req1
+    // 9A: Road Truck Route for req1 + res_truck_ncr_1
     capturedPolylines.length = 0;
     renderToString(
       React.createElement(LeafletMapCanvas, {
@@ -493,6 +617,7 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
         layers: defaultLayers,
         urgencyFilter: 'ALL',
         selectedEntity: { type: 'incident', item: req1 },
+        selectedResourceId: 'res_truck_ncr_1',
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',
@@ -502,31 +627,19 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     expect(capturedPolylines[0]?.pathOptions?.dashArray).toBeUndefined(); // Solid line for truck
     expect(capturedPolylines[0]?.pathOptions?.color).toBe('#1d4ed8');
 
-    // 9B: Boat Route for req2 (res_in_ncr_live_1 is a BOAT)
+    // 9B: Boat Route for req2 + res-boat-01 (BOAT)
     capturedPolylines.length = 0;
     renderToString(
       React.createElement(LeafletMapCanvas, {
         requests: [req2],
-        stagedFleet: [
-          {
-            id: 'res_in_ncr_live_1',
-            name: 'Yamuna Rescue Boat 1',
-            type: 'BOAT',
-            capacity: 6,
-            speedKmH: 25,
-            lat: 28.625,
-            lng: 77.24,
-            depotName: 'Boat Depot',
-            source: 'REAL',
-            status: 'AVAILABLE',
-          },
-        ],
+        stagedFleet: STAGED_SECTOR_FLEET,
         stagedShelters: STAGED_SECTOR_SHELTERS,
         selectedAssignment: assignment,
         blockedZones: [],
         layers: defaultLayers,
         urgencyFilter: 'ALL',
         selectedEntity: { type: 'incident', item: req2 },
+        selectedResourceId: 'res-boat-01',
         onSelectEntity: () => {},
         tileTheme: 'standard',
         routeMode: 'ROAD',

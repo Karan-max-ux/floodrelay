@@ -37,6 +37,8 @@ interface LeafletMapWrapperProps {
   urgencyFilter: string;
   selectedEntity: SelectedMapEntity;
   onSelectEntity: (entity: SelectedMapEntity) => void;
+  selectedResourceId?: string | null;
+  onSelectResource?: (resourceId: string | null) => void;
   tileTheme: 'dark' | 'standard';
   actionTrigger?: { type: 'fit' | 'center-critical' | 'zoom-in' | 'zoom-out'; id: number } | null;
   routeMode?: RouteMode;

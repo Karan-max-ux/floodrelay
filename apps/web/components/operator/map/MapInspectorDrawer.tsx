@@ -17,6 +17,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 export interface MapInspectorDrawerProps {
   selectedEntity: SelectedMapEntity;
   onClose: () => void;
+  selectedResourceId?: string | null;
+  onSelectResource?: (resourceId: string | null) => void;
   assignedRoute?: ResourceRoute | null;
   assignedResourceName?: string | null;
   assignedResourceType?: string | null;
@@ -29,6 +31,8 @@ export interface MapInspectorDrawerProps {
 export function MapInspectorDrawer({
   selectedEntity,
   onClose,
+  selectedResourceId,
+  onSelectResource,
   assignedRoute,
   assignedResourceName,
   assignedResourceType,
@@ -92,7 +96,10 @@ export function MapInspectorDrawer({
 
           {/* Assigned Mission Status & Route Telemetry */}
           {assignedRoute ? (
-            <div className="p-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-slate-800 dark:text-slate-100 space-y-2">
+            <div
+              className="p-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-slate-800 dark:text-slate-100 space-y-2"
+              data-testid="active-route-card"
+            >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
@@ -137,19 +144,56 @@ export function MapInspectorDrawer({
                   </span>
                 </div>
               </div>
+
+              {onSelectResource && (
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onSelectResource(null)}
+                    className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                    title="Deselect this resource and hide its route"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">close</span>
+                    Deselect resource
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : selectedResourceId ? (
+            <div
+              className="p-3 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2.5"
+              data-testid="no-route-available-notice"
+            >
+              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
+                wrong_location
+              </span>
+              <div className="space-y-0.5">
+                <div className="font-bold text-[11px] text-amber-800 dark:text-amber-200">
+                  No route available for this request and resource.
+                </div>
+                <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                  The selected resource ({assignedResourceName || selectedResourceId}) has no active
+                  rescue route connecting to ticket {selectedEntity.item.id}.
+                </div>
+              </div>
             </div>
           ) : (
             <div
-              className="p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2"
-              data-testid="unassigned-route-notice"
+              className="p-3 rounded-lg bg-teal-50/90 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-100 flex items-start gap-2.5"
+              data-testid="select-resource-notice"
             >
-              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
-                info
+              <span className="material-symbols-outlined text-teal-600 dark:text-teal-400 text-base shrink-0 mt-0.5">
+                touch_app
               </span>
-              <span className="text-[11px] leading-tight">
-                No route assigned to this request yet. Click <strong>Plan Assignment</strong> below
-                to calculate rescue mission.
-              </span>
+              <div className="space-y-0.5">
+                <div className="font-bold text-[11px] text-teal-800 dark:text-teal-200">
+                  Select a rescue resource to view its route.
+                </div>
+                <div className="text-[10px] text-teal-700/80 dark:text-teal-300/80">
+                  Click any rescue vehicle, boat, or relief camp marker on the live map to display
+                  its route.
+                </div>
+              </div>
             </div>
           )}
 

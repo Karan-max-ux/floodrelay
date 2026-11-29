@@ -18,6 +18,7 @@ import {
 import { getTileConfig } from './tileConfig';
 import {
   extractRepairStops,
+  findRouteForRequestAndResource,
   formatDistanceKm,
   formatDurationMinutes,
   getRepairRouteStyle,
@@ -83,6 +84,8 @@ interface LeafletMapCanvasProps {
   urgencyFilter: string;
   selectedEntity: SelectedMapEntity;
   onSelectEntity: (entity: SelectedMapEntity) => void;
+  selectedResourceId?: string | null;
+  onSelectResource?: (resourceId: string | null) => void;
   tileTheme: 'dark' | 'standard';
   actionTrigger?: { type: 'fit' | 'center-critical' | 'zoom-in' | 'zoom-out'; id: number } | null;
   routeMode?: RouteMode;
@@ -372,6 +375,8 @@ export default function LeafletMapCanvas({
   urgencyFilter,
   selectedEntity,
   onSelectEntity,
+  selectedResourceId,
+  onSelectResource,
   tileTheme,
   actionTrigger,
   routeMode = 'ROAD',
@@ -424,59 +429,77 @@ export default function LeafletMapCanvas({
   // Track currently selected incident ID: request routes are ONLY displayed when an incident request is selected
   const selectedIncidentId = selectedEntity?.type === 'incident' ? selectedEntity.item.id : null;
 
-  // Assignment polyline vectors (displayed ONLY when an incident request is selected, showing ONLY its associated route)
+  // Assignment polyline vectors:
+  // Rendered ONLY when BOTH a request AND an individual resource are selected,
+  // showing ONLY the single route between those two selected entities.
   const renderedRoutes = useMemo(() => {
-    // If routes layer is disabled, no assignment routes exist, or no incident request is selected: render NO routes
-    if (!layers.routes || !selectedAssignment?.routes || !selectedIncidentId) return [];
+    // If routes layer is disabled, no assignment routes exist, no incident request is selected,
+    // or no resource is selected: render EXACTLY 0 routes
+    if (
+      !layers.routes ||
+      !selectedAssignment?.routes ||
+      !selectedIncidentId ||
+      !selectedResourceId
+    ) {
+      return [];
+    }
 
-    // Filter strictly to the route(s) associated with the selected request
-    const matchingRoutes = selectedAssignment.routes.filter((route) => {
-      return Boolean(
-        (route.servedRequestIds && route.servedRequestIds.includes(selectedIncidentId)) ||
-        (route.stops && route.stops.some((s) => s.targetId === selectedIncidentId)),
-      );
-    });
+    const matchedRoute = findRouteForRequestAndResource(
+      selectedAssignment.routes,
+      selectedIncidentId,
+      selectedResourceId,
+      stagedFleet,
+      stagedShelters,
+    );
 
-    return matchingRoutes.map((route) => {
-      const servesSelectedIncident = true;
+    if (!matchedRoute) return [];
 
-      const originStop =
-        route.stops?.find((s) => s.type === 'DEPOT' || s.stopNumber === 0) || route.stops?.[0];
-      const originCoord: [number, number] | null =
-        originStop && typeof originStop.lat === 'number' && typeof originStop.lng === 'number'
-          ? [originStop.lat, originStop.lng]
-          : route.geometry?.coordinates &&
-              route.geometry.coordinates.length > 0 &&
-              isValidLatLngTuple(route.geometry.coordinates[0])
-            ? [route.geometry.coordinates[0][0], route.geometry.coordinates[0][1]]
-            : null;
+    const originStop =
+      matchedRoute.stops?.find((s) => s.type === 'DEPOT' || s.stopNumber === 0) ||
+      matchedRoute.stops?.[0];
+    const originCoord: [number, number] | null =
+      originStop && typeof originStop.lat === 'number' && typeof originStop.lng === 'number'
+        ? [originStop.lat, originStop.lng]
+        : matchedRoute.geometry?.coordinates &&
+            matchedRoute.geometry.coordinates.length > 0 &&
+            isValidLatLngTuple(matchedRoute.geometry.coordinates[0])
+          ? [matchedRoute.geometry.coordinates[0][0], matchedRoute.geometry.coordinates[0][1]]
+          : null;
 
-      const matchedCraft = stagedFleet.find((f) => f.id === route.resourceId);
-      const resourceName =
-        matchedCraft?.name ||
-        (route.resourceId === 'res_truck_ncr_1' ? 'Delhi Rescue Truck 1' : route.resourceId);
-      const isNonRoad = isNonRoadResource(
-        route.resourceId,
-        matchedCraft?.type,
-        effectiveResourceTypeMap,
-      );
+    const matchedCraft = stagedFleet.find((f) => f.id === matchedRoute.resourceId);
+    const resourceName =
+      matchedCraft?.name ||
+      (matchedRoute.resourceId === 'res_truck_ncr_1'
+        ? 'Delhi Rescue Truck 1'
+        : matchedRoute.resourceId);
+    const isNonRoad = isNonRoadResource(
+      matchedRoute.resourceId,
+      matchedCraft?.type,
+      effectiveResourceTypeMap,
+    );
 
-      return {
-        resourceId: route.resourceId,
+    return [
+      {
+        resourceId: matchedRoute.resourceId,
         resourceName,
         originCoord,
         isNonRoad,
-        servesSelectedIncident,
-        metrics: getRouteDisplayMetrics(route, routeMode, undefined, effectiveResourceTypeMap),
+        servesSelectedIncident: true,
+        metrics: getRouteDisplayMetrics(
+          matchedRoute,
+          routeMode,
+          undefined,
+          effectiveResourceTypeMap,
+        ),
         segments: getRouteSegmentsForRendering(
-          route,
+          matchedRoute,
           tileTheme,
           routeMode,
           undefined,
           effectiveResourceTypeMap,
         ),
-      };
-    });
+      },
+    ];
   }, [
     layers.routes,
     selectedAssignment,
@@ -484,7 +507,9 @@ export default function LeafletMapCanvas({
     routeMode,
     effectiveResourceTypeMap,
     stagedFleet,
+    stagedShelters,
     selectedIncidentId,
+    selectedResourceId,
   ]);
 
   const activeRouteCoordinates: [number, number][] = useMemo(() => {
@@ -592,7 +617,13 @@ export default function LeafletMapCanvas({
                 icon={getIncidentIcon(req.urgency, req.peopleCount, isSelected)}
                 eventHandlers={{
                   click: () => {
-                    onSelectEntity(isSelected ? null : { type: 'incident', item: req });
+                    if (isSelected) {
+                      onSelectEntity(null);
+                      onSelectResource?.(null);
+                    } else {
+                      onSelectEntity({ type: 'incident', item: req });
+                      onSelectResource?.(null);
+                    }
                   },
                 }}
               >
@@ -619,8 +650,11 @@ export default function LeafletMapCanvas({
         {/* 2. STAGED CRAFT MARKERS */}
         {layers.craft &&
           stagedFleet.map((craft) => {
-            const isSelected =
+            const isCraftSelectedAsEntity =
               selectedEntity?.type === 'craft' && selectedEntity.item.id === craft.id;
+            const isCraftSelectedAsResource =
+              selectedEntity?.type === 'incident' && selectedResourceId === craft.id;
+            const isSelected = isCraftSelectedAsEntity || isCraftSelectedAsResource;
             return (
               <Marker
                 key={craft.id}
@@ -628,7 +662,16 @@ export default function LeafletMapCanvas({
                 icon={getCraftIcon(craft.name, isSelected, craft.type)}
                 eventHandlers={{
                   click: () => {
-                    onSelectEntity(isSelected ? null : { type: 'craft', item: craft });
+                    if (selectedEntity?.type === 'incident') {
+                      if (selectedResourceId === craft.id) {
+                        onSelectResource?.(null);
+                      } else {
+                        onSelectResource?.(craft.id);
+                      }
+                    } else {
+                      onSelectEntity(isSelected ? null : { type: 'craft', item: craft });
+                      onSelectResource?.(null);
+                    }
                   },
                 }}
               >
@@ -650,8 +693,11 @@ export default function LeafletMapCanvas({
         {/* 3. SHELTER MARKERS */}
         {layers.shelters &&
           stagedShelters.map((shelter) => {
-            const isSelected =
+            const isShelterSelectedAsEntity =
               selectedEntity?.type === 'shelter' && selectedEntity.item.id === shelter.id;
+            const isShelterSelectedAsResource =
+              selectedEntity?.type === 'incident' && selectedResourceId === shelter.id;
+            const isSelected = isShelterSelectedAsEntity || isShelterSelectedAsResource;
             return (
               <Marker
                 key={shelter.id}
@@ -659,7 +705,16 @@ export default function LeafletMapCanvas({
                 icon={getShelterIcon(shelter.name, isSelected)}
                 eventHandlers={{
                   click: () => {
-                    onSelectEntity(isSelected ? null : { type: 'shelter', item: shelter });
+                    if (selectedEntity?.type === 'incident') {
+                      if (selectedResourceId === shelter.id) {
+                        onSelectResource?.(null);
+                      } else {
+                        onSelectResource?.(shelter.id);
+                      }
+                    } else {
+                      onSelectEntity(isSelected ? null : { type: 'shelter', item: shelter });
+                      onSelectResource?.(null);
+                    }
                   },
                 }}
               >
