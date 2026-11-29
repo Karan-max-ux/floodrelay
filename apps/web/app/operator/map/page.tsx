@@ -2,13 +2,14 @@
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import type { UrgencyLevel } from '@floodrelay/shared';
+import type { UrgencyLevel, ResourceType } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
 import type { AssignmentRecord } from '@/lib/api/types';
 import LeafletMapWrapper from '@/components/operator/map/LeafletMapWrapper';
 import type { MapLayers, StagedAsset } from '@/components/operator/map/LeafletMapCanvas';
 import {
   extractRepairStops,
+  findRouteForRequestAndResource,
   formatDistanceKm,
   formatDurationMinutes,
   getRouteDisplayMetrics,
@@ -173,7 +174,8 @@ function OperatorMapContent() {
 
   const searchParams = useSearchParams();
   const requestedId = searchParams.get('requestId');
-  const { selectedEntity, setSelectedEntity } = useMapSelection({ requests, requestedId });
+  const { selectedEntity, setSelectedEntity, selectedResourceId, setSelectedResourceId } =
+    useMapSelection({ requests, requestedId });
 
   // Auto-associate assignment when an incident request is selected
   useEffect(() => {
@@ -481,18 +483,20 @@ function OperatorMapContent() {
     return selectedAssignmentSummary;
   }, [selectedAssignmentDetail, selectedAssignmentId, selectedAssignmentSummary]);
 
-  // Route serving the focused incident
+  // Route serving the focused incident AND selected individual resource
   const activeRouteForIncident = useMemo(() => {
-    if (selectedEntity?.type !== 'incident' || !selectedAssignment?.routes) return null;
+    if (selectedEntity?.type !== 'incident' || !selectedResourceId || !selectedAssignment?.routes) {
+      return null;
+    }
     const reqId = selectedEntity.item.id;
-    return (
-      selectedAssignment.routes.find(
-        (r) =>
-          (r.servedRequestIds && r.servedRequestIds.includes(reqId)) ||
-          (r.stops && r.stops.some((s) => s.targetId === reqId)),
-      ) ?? null
+    return findRouteForRequestAndResource(
+      selectedAssignment.routes,
+      reqId,
+      selectedResourceId,
+      combinedFleet,
+      combinedShelters,
     );
-  }, [selectedEntity, selectedAssignment]);
+  }, [selectedEntity, selectedResourceId, selectedAssignment, combinedFleet, combinedShelters]);
 
   const activeRouteMetrics = useMemo(() => {
     if (!activeRouteForIncident) return null;
@@ -500,15 +504,39 @@ function OperatorMapContent() {
   }, [activeRouteForIncident, routeMode, resourceTypeMap]);
 
   const assignedResource = useMemo(() => {
+    if (selectedResourceId) {
+      const fromFleet = combinedFleet.find(
+        (f) =>
+          f.id === selectedResourceId ||
+          f.id.toLowerCase() === selectedResourceId.toLowerCase() ||
+          f.name.toLowerCase().includes(selectedResourceId.toLowerCase()),
+      );
+      if (fromFleet) return fromFleet;
+      const fromShelters = combinedShelters.find(
+        (s) =>
+          s.id === selectedResourceId ||
+          s.id.toLowerCase() === selectedResourceId.toLowerCase() ||
+          s.name.toLowerCase().includes(selectedResourceId.toLowerCase()),
+      );
+      if (fromShelters) {
+        return {
+          id: fromShelters.id,
+          name: fromShelters.name,
+          type: 'SHELTER' as unknown as ResourceType,
+        };
+      }
+    }
     if (!activeRouteForIncident) return null;
     return combinedFleet.find((f) => f.id === activeRouteForIncident.resourceId) || null;
-  }, [activeRouteForIncident, combinedFleet]);
+  }, [selectedResourceId, activeRouteForIncident, combinedFleet, combinedShelters]);
 
-  const assignedResourceName =
-    assignedResource?.name ||
-    (activeRouteForIncident?.resourceId === 'res_truck_ncr_1'
-      ? 'Delhi Rescue Truck 1'
-      : activeRouteForIncident?.resourceId || null);
+  const assignedResourceName = useMemo(() => {
+    if (assignedResource?.name) return assignedResource.name;
+    if (activeRouteForIncident?.resourceId === 'res_truck_ncr_1') return 'Delhi Rescue Truck 1';
+    if (selectedResourceId === 'res_truck_ncr_1') return 'Delhi Rescue Truck 1';
+    if (selectedResourceId === 'sh_in_ncr_live_1') return 'Delhi Camp Live 1 (Relief Shelter)';
+    return activeRouteForIncident?.resourceId || selectedResourceId || null;
+  }, [assignedResource, activeRouteForIncident, selectedResourceId]);
 
   const assignedResourceType =
     assignedResource?.type ||
@@ -1585,6 +1613,8 @@ function OperatorMapContent() {
             urgencyFilter={urgencyFilter}
             selectedEntity={selectedEntity}
             onSelectEntity={setSelectedEntity}
+            selectedResourceId={selectedResourceId}
+            onSelectResource={setSelectedResourceId}
             tileTheme={tileTheme}
             actionTrigger={actionTrigger}
             routeMode={routeMode}
@@ -1606,6 +1636,8 @@ function OperatorMapContent() {
           <MapInspectorDrawer
             selectedEntity={selectedEntity}
             onClose={() => setSelectedEntity(null)}
+            selectedResourceId={selectedResourceId}
+            onSelectResource={setSelectedResourceId}
             assignedRoute={activeRouteForIncident}
             assignedResourceName={assignedResourceName}
             assignedResourceType={assignedResourceType}

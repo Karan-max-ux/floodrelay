@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { RescueRequest } from '@floodrelay/shared';
 import type { SelectedMapEntity } from '@/components/operator/map/LeafletMapCanvas';
 
@@ -18,7 +18,7 @@ export function useMapSelection({
   const focusedRequestIdRef = useRef<string | null>(requestedId);
   const hasInitializedDefaultRef = useRef(false);
 
-  const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(() => {
+  const [selectedEntity, setSelectedEntityState] = useState<SelectedMapEntity>(() => {
     if (requestedId && requests.length > 0) {
       const target = requests.find((r) => r.id === requestedId);
       if (target) {
@@ -28,6 +28,14 @@ export function useMapSelection({
     return null;
   });
 
+  const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
+
+  // Changing selected entity automatically clears any selected resource
+  const setSelectedEntity = useCallback((entity: SelectedMapEntity) => {
+    setSelectedEntityState(entity);
+    setSelectedResourceId(null);
+  }, []);
+
   useEffect(() => {
     if (requests.length === 0) return;
 
@@ -36,7 +44,8 @@ export function useMapSelection({
       const target = requests.find((r) => r.id === requestedId);
       if (target) {
         focusedRequestIdRef.current = requestedId;
-        setSelectedEntity({ type: 'incident', item: target });
+        setSelectedEntityState({ type: 'incident', item: target });
+        setSelectedResourceId(null);
         return;
       }
       // If target requestedId does not match any current request, mark focused so we don't repeatedly search
@@ -48,10 +57,18 @@ export function useMapSelection({
       hasInitializedDefaultRef.current = true;
       const firstCritical = requests.find((r) => r.urgency === 'CRITICAL') || requests[0];
       if (firstCritical) {
-        setSelectedEntity({ type: 'incident', item: firstCritical });
+        setSelectedEntityState({ type: 'incident', item: firstCritical });
+        setSelectedResourceId(null);
       }
     }
   }, [requests, requestedId, autoSelectDefault]);
 
-  return { selectedEntity, setSelectedEntity, focusedRequestIdRef, hasInitializedDefaultRef };
+  return {
+    selectedEntity,
+    setSelectedEntity,
+    selectedResourceId,
+    setSelectedResourceId,
+    focusedRequestIdRef,
+    hasInitializedDefaultRef,
+  };
 }
