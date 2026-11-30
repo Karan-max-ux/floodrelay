@@ -382,12 +382,13 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
     });
     expect(res1.route).not.toBeNull();
 
-    // Route 2: Boat -> Rescue Point 2
+    // Route 2: Boat -> Rescue Point 2 in DIRECT mode (waterway transit)
     const res2 = await resolvePointToPointRoute({
       origin: allPoints.get('res-boat-01')!,
       destination: allPoints.get('req-002')!,
-      mode: 'ROAD',
+      mode: 'DIRECT',
     });
+    expect(res2.route).not.toBeNull();
 
     capturedPolylines.length = 0;
     renderToString(
@@ -475,7 +476,7 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
     const p2pRes = await resolvePointToPointRoute({
       origin: allPoints.get('res-boat-01')!,
       destination: allPoints.get('req-001')!,
-      mode: 'ROAD',
+      mode: 'DIRECT',
     });
 
     renderToString(
@@ -524,24 +525,36 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
   });
 
   // Requirement 10: Road and boat routing modes remain correct
-  it('10. Road and boat routing modes remain correct', async () => {
+  it('10. Road and boat routing modes remain correct with strict validation', async () => {
     const { allPoints } = buildRoutePoints(
       STAGED_SECTOR_FLEET,
       STAGED_SECTOR_SHELTERS,
       allRequests,
     );
 
-    // Boat routing: MUST be STRAIGHT_LINE transit vector
-    const boatRes = await resolvePointToPointRoute({
+    // 10a. Invalid: Boat in ROAD mode MUST reject with clear validation error (no silent fallback!)
+    const invalidBoatRes = await resolvePointToPointRoute({
       origin: allPoints.get('res-boat-01')!,
       destination: allPoints.get('shelter-kashmere-gate')!,
       mode: 'ROAD',
     });
 
-    expect(boatRes.route!.source).toBe('STRAIGHT_LINE');
-    expect(boatRes.route!.isNonRoadResource).toBe(true);
+    expect(invalidBoatRes.route).toBeNull();
+    expect(invalidBoatRes.error).toContain('watercraft and does not support OSRM road navigation');
 
-    // Road truck routing with assignment leg: MUST be OSRM
+    // 10b. Valid: Boat in DIRECT mode MUST be STRAIGHT_LINE waterway transit vector
+    const validBoatRes = await resolvePointToPointRoute({
+      origin: allPoints.get('res-boat-01')!,
+      destination: allPoints.get('shelter-kashmere-gate')!,
+      mode: 'DIRECT',
+    });
+
+    expect(validBoatRes.route).not.toBeNull();
+    expect(validBoatRes.route!.source).toBe('STRAIGHT_LINE');
+    expect(validBoatRes.route!.isNonRoadResource).toBe(true);
+    expect(validBoatRes.route!.resourceType).toBe('BOAT');
+
+    // 10c. Road truck routing with assignment leg: MUST be OSRM
     const truckRes = await resolvePointToPointRoute({
       origin: allPoints.get('res-truck-01')!,
       destination: allPoints.get('shelter-kashmere-gate')!,
@@ -549,6 +562,7 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
       assignments: [mockAssignment],
     });
 
+    expect(truckRes.route).not.toBeNull();
     expect(truckRes.route!.source).toBe('OSRM');
     expect(truckRes.route!.isNonRoadResource).toBe(false);
   });
@@ -679,5 +693,55 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
         delete process.env.OSRM_BASE_URL;
       }
     }
+  });
+
+  // Requirement 15: Collapsibility and responsive scrolling
+  it('15. PointToPointRoutePlanner supports collapse/expand toggle', () => {
+    const { startingPoints, destinationPoints } = buildRoutePoints(
+      STAGED_SECTOR_FLEET,
+      STAGED_SECTOR_SHELTERS,
+      allRequests,
+    );
+
+    const html = renderToString(
+      <PointToPointRoutePlanner
+        startingPoints={startingPoints}
+        destinationPoints={destinationPoints}
+        startPointId=""
+        destPointId=""
+        onSelectStartPoint={vi.fn()}
+        onSelectDestPoint={vi.fn()}
+        onSwapPoints={vi.fn()}
+        onShowRoute={vi.fn()}
+        onClearRoute={vi.fn()}
+        activeRoute={null}
+        routeMode="ROAD"
+        onSwitchRouteMode={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('data-testid="route-planner-collapse-btn"');
+    expect(html).toContain('data-testid="route-planner-panel"');
+    expect(html).toContain('overflow-y-auto');
+  });
+
+  // Requirement 16: Invalid non-road in ROAD mode does not fabricate coordinates or switch mode
+  it('16. Non-road resources in ROAD mode return clear validation error without silent mode change', async () => {
+    const { allPoints } = buildRoutePoints(
+      STAGED_SECTOR_FLEET,
+      STAGED_SECTOR_SHELTERS,
+      allRequests,
+    );
+
+    // Distress request (origin) to Boat (destination) in ROAD mode
+    const res = await resolvePointToPointRoute({
+      origin: allPoints.get('req-001')!,
+      destination: allPoints.get('res-boat-01')!,
+      mode: 'ROAD',
+    });
+
+    expect(res.route).toBeNull();
+    expect(res.error).not.toBeNull();
+    expect(res.error).toContain('watercraft and does not support OSRM road navigation');
   });
 });
