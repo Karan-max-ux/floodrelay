@@ -6,6 +6,7 @@ import type { RescueRequest, BlockedZone, FloodForecastContext } from '@floodrel
 import type { AssignmentRecord } from '@/lib/api/types';
 import type { StagedAsset, StagedShelter, SelectedMapEntity, MapLayers } from './LeafletMapCanvas';
 import type { RouteMode } from './routeDisplay';
+import type { PointToPointRoute } from './pointToPointRouting';
 
 const LeafletMapCanvas = dynamic(() => import('./LeafletMapCanvas'), {
   ssr: false,
@@ -44,6 +45,8 @@ interface LeafletMapWrapperProps {
   routeMode?: RouteMode;
   onSwitchRouteMode?: (mode: RouteMode) => void;
   resourceTypeMap?: Map<string, string>;
+  pointToPointRoute?: PointToPointRoute | null;
+  onSelectPointForPlanner?: (id: string, category: 'RESOURCE' | 'INCIDENT' | 'SHELTER') => void;
 }
 
 export default function LeafletMapWrapper(props: LeafletMapWrapperProps) {

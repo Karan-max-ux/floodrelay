@@ -19,6 +19,12 @@ import {
   type RouteMode,
 } from '@/components/operator/map/routeDisplay';
 import { MapInspectorDrawer } from '@/components/operator/map/MapInspectorDrawer';
+import { PointToPointRoutePlanner } from '@/components/operator/map/PointToPointRoutePlanner';
+import {
+  buildRoutePoints,
+  resolvePointToPointRoute,
+  type PointToPointRoute,
+} from '@/components/operator/map/pointToPointRouting';
 import { useLiveRequests } from '@/hooks/useLiveRequests';
 import { useLiveAssignments } from '@/hooks/useLiveAssignments';
 import { useFloodForecast } from '@/hooks/useFloodForecast';
@@ -185,6 +191,13 @@ function OperatorMapContent() {
   } | null>(null);
   const [hasPlannedRoute, setHasPlannedRoute] = useState<boolean>(false);
 
+  // Point-to-Point Route Planner state
+  const [p2pStartId, setP2pStartId] = useState<string>('');
+  const [p2pDestId, setP2pDestId] = useState<string>('');
+  const [activeP2pRoute, setActiveP2pRoute] = useState<PointToPointRoute | null>(null);
+  const [p2pError, setP2pError] = useState<string | null>(null);
+  const [isCalculatingP2p, setIsCalculatingP2p] = useState<boolean>(false);
+
   // Clear active route and planning error whenever selected entity changes
   useEffect(() => {
     setSelectedResourceId(null);
@@ -194,6 +207,121 @@ function OperatorMapContent() {
     selectedEntity?.item && 'id' in selectedEntity.item ? selectedEntity.item.id : null,
     setSelectedResourceId,
   ]);
+
+  // Build selectable points for the Route Planner
+  const { startingPoints, destinationPoints, allPoints } = useMemo(() => {
+    return buildRoutePoints(combinedFleet, combinedShelters, requests);
+  }, [combinedFleet, combinedShelters, requests]);
+
+  // Point-to-Point selection handlers: changing either point immediately clears the active route
+  const handleSelectP2pStart = useCallback((id: string) => {
+    setP2pStartId(id);
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleSelectP2pDest = useCallback((id: string) => {
+    setP2pDestId(id);
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleSwapP2pPoints = useCallback(() => {
+    setP2pStartId((prevStart) => {
+      const newStart = p2pDestId;
+      setP2pDestId(prevStart);
+      return newStart;
+    });
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, [p2pDestId]);
+
+  const handleClearP2pRoute = useCallback(() => {
+    setP2pStartId('');
+    setP2pDestId('');
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleShowP2pRoute = useCallback(async () => {
+    if (!p2pStartId || !p2pDestId) return;
+    const origin = allPoints.get(p2pStartId);
+    const destination = allPoints.get(p2pDestId);
+
+    if (!origin || !destination) {
+      setP2pError('Please select both a starting point and destination.');
+      return;
+    }
+
+    if (origin.id === destination.id) {
+      setP2pError('Starting point and destination cannot be the same entity.');
+      setActiveP2pRoute(null);
+      return;
+    }
+
+    setIsCalculatingP2p(true);
+    setP2pError(null);
+
+    try {
+      const res = await resolvePointToPointRoute({
+        origin,
+        destination,
+        mode: routeMode,
+        assignments,
+        resourceTypeMap,
+      });
+
+      if (res.route) {
+        setActiveP2pRoute(res.route);
+        setP2pError(null);
+      } else {
+        setActiveP2pRoute(null);
+        setP2pError(res.error || 'Failed to calculate route between selected points.');
+      }
+    } catch (err: unknown) {
+      setActiveP2pRoute(null);
+      setP2pError(err instanceof Error ? err.message : 'Error calculating route.');
+    } finally {
+      setIsCalculatingP2p(false);
+    }
+  }, [p2pStartId, p2pDestId, allPoints, routeMode, assignments, resourceTypeMap]);
+
+  // Marker click convenience helper: clicking markers on the map populates start or destination
+  const handleSelectPointForPlanner = useCallback(
+    (id: string) => {
+      if (!p2pStartId) {
+        setP2pStartId(id);
+        setActiveP2pRoute(null);
+        setP2pError(null);
+      } else if (!p2pDestId && p2pStartId !== id) {
+        setP2pDestId(id);
+        setActiveP2pRoute(null);
+        setP2pError(null);
+      }
+    },
+    [p2pStartId, p2pDestId],
+  );
+
+  // When routeMode changes and a route is active, update the route
+  useEffect(() => {
+    if (activeP2pRoute && p2pStartId && p2pDestId) {
+      const origin = allPoints.get(p2pStartId);
+      const destination = allPoints.get(p2pDestId);
+      if (origin && destination) {
+        resolvePointToPointRoute({
+          origin,
+          destination,
+          mode: routeMode,
+          assignments,
+          resourceTypeMap,
+        }).then((res) => {
+          if (res.route) {
+            setActiveP2pRoute(res.route);
+          }
+        });
+      }
+    }
+  }, [routeMode]);
 
   // Switch to road mode and retry fetching geometry
   const handleSwitchToRoadMode = useCallback(async () => {
@@ -477,6 +605,7 @@ function OperatorMapContent() {
 
   // Route serving the focused incident AND selected individual resource
   const activeRouteForIncident = useMemo(() => {
+    if (activeP2pRoute) return null;
     if (selectedEntity?.type !== 'incident' || !selectedResourceId || !selectedAssignment?.routes) {
       return null;
     }
@@ -488,7 +617,14 @@ function OperatorMapContent() {
       combinedFleet,
       combinedShelters,
     );
-  }, [selectedEntity, selectedResourceId, selectedAssignment, combinedFleet, combinedShelters]);
+  }, [
+    selectedEntity,
+    selectedResourceId,
+    selectedAssignment,
+    combinedFleet,
+    combinedShelters,
+    activeP2pRoute,
+  ]);
 
   const activeRouteMetrics = useMemo(() => {
     if (!activeRouteForIncident) return null;
@@ -944,6 +1080,25 @@ function OperatorMapContent() {
                 )}
               </div>
             )}
+
+            {/* Point-to-Point Route Planner (Google Maps Style) */}
+            <PointToPointRoutePlanner
+              startingPoints={startingPoints}
+              destinationPoints={destinationPoints}
+              startPointId={p2pStartId}
+              destPointId={p2pDestId}
+              onSelectStartPoint={handleSelectP2pStart}
+              onSelectDestPoint={handleSelectP2pDest}
+              onSwapPoints={handleSwapP2pPoints}
+              onShowRoute={handleShowP2pRoute}
+              onClearRoute={handleClearP2pRoute}
+              activeRoute={activeP2pRoute}
+              isLoading={isCalculatingP2p}
+              error={p2pError}
+              routeMode={routeMode}
+              onSwitchRouteMode={setRouteMode}
+              isLight={isLight}
+            />
 
             {/* Repair Route Overlay: Empty State Notice */}
             {effectiveLayers.repairOverlay && repairAssignments.length === 0 && (
@@ -1612,6 +1767,8 @@ function OperatorMapContent() {
             routeMode={routeMode}
             onSwitchRouteMode={setRouteMode}
             resourceTypeMap={resourceTypeMap}
+            pointToPointRoute={activeP2pRoute}
+            onSelectPointForPlanner={handleSelectPointForPlanner}
           />
         </div>
 

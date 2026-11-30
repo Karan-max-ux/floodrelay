@@ -28,6 +28,7 @@ import {
   isValidLatLngTuple,
   type RouteMode,
 } from './routeDisplay';
+import type { PointToPointRoute } from './pointToPointRouting';
 
 export interface StagedAsset {
   id: string;
@@ -91,6 +92,8 @@ interface LeafletMapCanvasProps {
   routeMode?: RouteMode;
   onSwitchRouteMode?: (mode: RouteMode) => void;
   resourceTypeMap?: Map<string, string>;
+  pointToPointRoute?: PointToPointRoute | null;
+  onSelectPointForPlanner?: (id: string, category: 'RESOURCE' | 'INCIDENT' | 'SHELTER') => void;
 }
 
 // Marker icon generators
@@ -178,6 +181,33 @@ function getShelterIcon(name: string, isSelected: boolean): L.DivIcon {
     iconSize: [48, 44],
     iconAnchor: [24, 14],
     popupAnchor: [0, -14],
+  });
+}
+
+function getWaypointMarkerIcon(letter: 'A' | 'B', name: string): L.DivIcon {
+  const isA = letter === 'A';
+  const bgClass = isA
+    ? 'bg-emerald-600 border-emerald-300 text-white'
+    : 'bg-rose-600 border-rose-300 text-white';
+  const labelColor = isA
+    ? 'text-emerald-300 border-emerald-500/60'
+    : 'text-rose-300 border-rose-500/60';
+  const html = `
+    <div class="flex flex-col items-center cursor-pointer transition-transform duration-150 z-50">
+      <div class="flex items-center justify-center w-8 h-8 rounded-full border-2 font-mono font-black text-sm text-white shadow-2xl ${bgClass} ring-4 ring-white/80 animate-in fade-in">
+        ${letter}
+      </div>
+      <div class="px-1.5 py-0.2 rounded bg-slate-950/95 border text-[10px] ${labelColor} font-mono font-bold whitespace-nowrap mt-0.5 shadow-md">
+        ${isA ? 'Start: ' : 'Dest: '}${name}
+      </div>
+    </div>
+  `;
+  return L.divIcon({
+    html,
+    className: `custom-waypoint-${letter.toLowerCase()}-marker`,
+    iconSize: [36, 48],
+    iconAnchor: [18, 16],
+    popupAnchor: [0, -16],
   });
 }
 
@@ -381,6 +411,8 @@ export default function LeafletMapCanvas({
   actionTrigger,
   routeMode = 'ROAD',
   resourceTypeMap,
+  pointToPointRoute,
+  onSelectPointForPlanner,
 }: LeafletMapCanvasProps) {
   // Validate and filter incident requests by urgency
   const filteredRequests = useMemo(() => {
@@ -433,9 +465,10 @@ export default function LeafletMapCanvas({
   // Rendered ONLY when BOTH a request AND an individual resource are selected,
   // showing ONLY the single route between those two selected entities.
   const renderedRoutes = useMemo(() => {
-    // If routes layer is disabled, no assignment routes exist, no incident request is selected,
-    // or no resource is selected: render EXACTLY 0 routes
+    // If point-to-point route is active, routes layer is disabled, no assignment routes exist,
+    // no incident request is selected, or no resource is selected: render EXACTLY 0 routes
     if (
+      pointToPointRoute ||
       !layers.routes ||
       !selectedAssignment?.routes ||
       !selectedIncidentId ||
@@ -510,9 +543,13 @@ export default function LeafletMapCanvas({
     stagedShelters,
     selectedIncidentId,
     selectedResourceId,
+    pointToPointRoute,
   ]);
 
   const activeRouteCoordinates: [number, number][] = useMemo(() => {
+    if (pointToPointRoute) {
+      return pointToPointRoute.coordinates;
+    }
     if (!selectedIncidentId) return [];
     const activeRoute = renderedRoutes.find((r) => r.servesSelectedIncident);
     if (!activeRoute) return [];
@@ -522,11 +559,11 @@ export default function LeafletMapCanvas({
       seg.positions.forEach((pt) => coords.push(pt));
     });
     return coords;
-  }, [selectedIncidentId, renderedRoutes]);
+  }, [selectedIncidentId, renderedRoutes, pointToPointRoute]);
 
   // Real repair routes (hydrated from selectedRepairAssignment with OSRM road geometry or direct mode)
   const renderedRepairRoutes = useMemo(() => {
-    if (!layers.repairOverlay || !selectedRepairAssignment?.routes) return [];
+    if (pointToPointRoute || !layers.repairOverlay || !selectedRepairAssignment?.routes) return [];
 
     return selectedRepairAssignment.routes.map((route, routeIdx) => {
       const isActiveRoute = routeIdx === activeRepairRouteIndex;
@@ -553,6 +590,7 @@ export default function LeafletMapCanvas({
       };
     });
   }, [
+    pointToPointRoute,
     layers.repairOverlay,
     selectedRepairAssignment,
     activeRepairRouteIndex,
@@ -568,14 +606,18 @@ export default function LeafletMapCanvas({
       filteredRequests.forEach((r) => coords.push([r.lat, r.lng]));
     }
     if (layers.routes) {
-      renderedRoutes.forEach((routeItem) => {
-        routeItem.segments.forEach((seg) => {
-          seg.positions.forEach((pt) => coords.push(pt));
+      if (pointToPointRoute) {
+        pointToPointRoute.coordinates.forEach((pt) => coords.push(pt));
+      } else {
+        renderedRoutes.forEach((routeItem) => {
+          routeItem.segments.forEach((seg) => {
+            seg.positions.forEach((pt) => coords.push(pt));
+          });
         });
-      });
+      }
     }
     return coords;
-  }, [filteredRequests, renderedRoutes, layers.incidents, layers.routes]);
+  }, [filteredRequests, renderedRoutes, layers.incidents, layers.routes, pointToPointRoute]);
 
   return (
     <div className="w-full h-full relative z-0">
@@ -617,6 +659,7 @@ export default function LeafletMapCanvas({
                 icon={getIncidentIcon(req.urgency, req.peopleCount, isSelected)}
                 eventHandlers={{
                   click: () => {
+                    onSelectPointForPlanner?.(req.id, 'INCIDENT');
                     if (isSelected) {
                       onSelectEntity(null);
                       onSelectResource?.(null);
@@ -662,6 +705,7 @@ export default function LeafletMapCanvas({
                 icon={getCraftIcon(craft.name, isSelected, craft.type)}
                 eventHandlers={{
                   click: () => {
+                    onSelectPointForPlanner?.(craft.id, 'RESOURCE');
                     onSelectEntity(isCraftSelectedAsEntity ? null : { type: 'craft', item: craft });
                     onSelectResource?.(null);
                   },
@@ -697,6 +741,7 @@ export default function LeafletMapCanvas({
                 icon={getShelterIcon(shelter.name, isSelected)}
                 eventHandlers={{
                   click: () => {
+                    onSelectPointForPlanner?.(shelter.id, 'SHELTER');
                     onSelectEntity(
                       isShelterSelectedAsEntity ? null : { type: 'shelter', item: shelter },
                     );
@@ -720,8 +765,92 @@ export default function LeafletMapCanvas({
             );
           })}
 
-        {/* 4. ASSIGNMENT ROUTE POLYLINES (Displayed ONLY for selected request) */}
+        {/* 4. POINT-TO-POINT ROUTE PLANNER (Displayed ONLY when a P2P route is active) */}
+        {layers.routes && pointToPointRoute && (
+          <React.Fragment key={`p2p-group-${pointToPointRoute.id}`}>
+            {/* Origin Marker */}
+            <Marker
+              key={`p2p-origin-${pointToPointRoute.origin.id}`}
+              position={[pointToPointRoute.origin.lat, pointToPointRoute.origin.lng]}
+              icon={getWaypointMarkerIcon('A', pointToPointRoute.origin.name)}
+            >
+              <Popup>
+                <div className="text-xs p-1 space-y-0.5">
+                  <div className="font-bold text-emerald-700 font-mono text-[11px] uppercase">
+                    Starting Point (Origin)
+                  </div>
+                  <div className="font-semibold text-slate-800">
+                    {pointToPointRoute.origin.name}
+                  </div>
+                </div>
+              </Popup>
+            </Marker>
+
+            {/* Destination Marker */}
+            <Marker
+              key={`p2p-dest-${pointToPointRoute.destination.id}`}
+              position={[pointToPointRoute.destination.lat, pointToPointRoute.destination.lng]}
+              icon={getWaypointMarkerIcon('B', pointToPointRoute.destination.name)}
+            >
+              <Popup>
+                <div className="text-xs p-1 space-y-0.5">
+                  <div className="font-bold text-rose-700 font-mono text-[11px] uppercase">
+                    Destination
+                  </div>
+                  <div className="font-semibold text-slate-800">
+                    {pointToPointRoute.destination.name}
+                  </div>
+                </div>
+              </Popup>
+            </Marker>
+
+            {/* Single Route Polyline */}
+            <Polyline
+              key={`p2p-poly-${pointToPointRoute.id}`}
+              positions={pointToPointRoute.coordinates}
+              pathOptions={{
+                color:
+                  pointToPointRoute.isNonRoadResource || routeMode === 'DIRECT'
+                    ? tileTheme === 'standard'
+                      ? '#0f766e'
+                      : '#14b8a6'
+                    : tileTheme === 'standard'
+                      ? '#1a73e8'
+                      : '#38bdf8',
+                weight: pointToPointRoute.isNonRoadResource || routeMode === 'DIRECT' ? 4 : 6,
+                opacity: 0.95,
+                lineCap: 'round',
+                lineJoin: 'round',
+                ...(pointToPointRoute.isNonRoadResource || routeMode === 'DIRECT'
+                  ? { dashArray: '6, 8' }
+                  : {}),
+              }}
+            >
+              <Popup>
+                <div className="text-xs p-1 space-y-1">
+                  <div className="font-bold text-slate-900 font-mono">
+                    {pointToPointRoute.origin.name} &rarr; {pointToPointRoute.destination.name}
+                  </div>
+                  <div className="text-[11px] font-semibold text-blue-700">
+                    {pointToPointRoute.isNonRoadResource
+                      ? 'Waterway / Air Transit Vector'
+                      : pointToPointRoute.source === 'OSRM'
+                        ? 'OSRM Road Route'
+                        : 'Direct Transit Vector'}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-700">
+                    {formatDistanceKm(pointToPointRoute.distanceKm)} &bull;{' '}
+                    {formatDurationMinutes(pointToPointRoute.durationMinutes)}
+                  </div>
+                </div>
+              </Popup>
+            </Polyline>
+          </React.Fragment>
+        )}
+
+        {/* 4b. ASSIGNMENT ROUTE POLYLINES (Displayed ONLY for selected request when P2P is inactive) */}
         {layers.routes &&
+          !pointToPointRoute &&
           renderedRoutes.map((routeItem) => {
             return routeItem.segments.map((seg) => {
               if (!seg.positions || seg.positions.length < 2) {
