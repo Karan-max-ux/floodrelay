@@ -6,7 +6,11 @@ import type { UrgencyLevel, ResourceType } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
 import type { AssignmentRecord } from '@/lib/api/types';
 import LeafletMapWrapper from '@/components/operator/map/LeafletMapWrapper';
-import type { MapLayers, StagedAsset } from '@/components/operator/map/LeafletMapCanvas';
+import type {
+  MapLayers,
+  StagedAsset,
+  StagedShelter,
+} from '@/components/operator/map/LeafletMapCanvas';
 import {
   extractRepairStops,
   findRouteForRequestAndResource,
@@ -71,8 +75,9 @@ function OperatorMapContent() {
   const [routeMode, setRouteMode] = useState<RouteMode>('ROAD');
   const [isPlanningAssignment, setIsPlanningAssignment] = useState(false);
 
-  // Live fleet loading from authoritative DB
+  // Live fleet and shelters loading from authoritative DB
   const [liveFleet, setLiveFleet] = useState<StagedAsset[]>([]);
+  const [liveShelters, setLiveShelters] = useState<StagedShelter[]>([]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -97,25 +102,46 @@ function OperatorMapContent() {
       .catch(() => {
         // Fall back cleanly to static staged fleet
       });
+
+    apiClient
+      .listShelters()
+      .then((shelterList) => {
+        if (isCancelled || !Array.isArray(shelterList)) return;
+        const mapped: StagedShelter[] = shelterList.map((s) => ({
+          id: s.id,
+          name: s.name,
+          lat: s.lat,
+          lng: s.lng,
+          capacity: s.capacity,
+          availableBeds: s.capacity - (s.currentOccupancy || 0),
+          status:
+            s.source === 'SIMULATED'
+              ? 'Simulated Reference — Unverified Capacity (Demo Only)'
+              : 'Operational',
+          source: (s.source as 'SIMULATED' | 'REAL') || 'REAL',
+        }));
+        setLiveShelters(mapped);
+      })
+      .catch(() => {
+        // Fall back cleanly to static staged shelters
+      });
+
     return () => {
       isCancelled = true;
     };
   }, []);
 
   const combinedFleet = useMemo(() => {
-    const list = [...liveFleet];
-    const existingIds = new Set(liveFleet.map((f) => f.id));
-    for (const sf of STAGED_SECTOR_FLEET) {
-      if (!existingIds.has(sf.id)) {
-        list.push(sf);
-      }
+    if (liveFleet.length > 0) {
+      return liveFleet;
     }
-    return list;
+    return STAGED_SECTOR_FLEET;
   }, [liveFleet]);
 
   // Combined shelters including dropoff shelters from active assignment
   const combinedShelters = useMemo(() => {
-    const list = [...STAGED_SECTOR_SHELTERS];
+    const baseList = liveShelters.length > 0 ? liveShelters : STAGED_SECTOR_SHELTERS;
+    const list = [...baseList];
     if (selectedAssignmentDetail?.routes) {
       for (const r of selectedAssignmentDetail.routes) {
         for (const s of r.stops || []) {
@@ -138,7 +164,7 @@ function OperatorMapContent() {
       }
     }
     return list;
-  }, [selectedAssignmentDetail]);
+  }, [liveShelters, selectedAssignmentDetail]);
 
   // Resource type map for non-road vs road vehicle distinction
   const resourceTypeMap = useMemo(() => {
@@ -864,7 +890,7 @@ function OperatorMapContent() {
                     </span>
                     <span className="font-medium">Reference Fleet</span>
                     <span className="ml-0.5 px-1.5 py-0.2 rounded bg-teal-700 text-white font-mono text-[10px] font-bold">
-                      {STAGED_SECTOR_FLEET.length}
+                      {combinedFleet.length}
                     </span>
                   </label>
 
@@ -888,7 +914,7 @@ function OperatorMapContent() {
                     </span>
                     <span className="font-medium">Relief Shelters</span>
                     <span className="ml-0.5 px-1.5 py-0.2 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
-                      {STAGED_SECTOR_SHELTERS.length}
+                      {combinedShelters.length}
                     </span>
                   </label>
 
