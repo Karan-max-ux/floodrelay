@@ -63,10 +63,15 @@ export function PointToPointRoutePlanner({
   return (
     <div
       data-testid="route-planner-panel"
-      className={`${cardClass} p-3 rounded-xl flex flex-col gap-2.5 text-xs transition-all duration-200 max-w-md w-full`}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      className={`${cardClass} p-3 rounded-xl flex flex-col gap-2.5 text-xs transition-all duration-200 max-h-[calc(100vh-8rem)] overflow-y-auto shadow-2xl w-full`}
     >
       {/* Panel Header */}
-      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-700/60">
+      <div
+        className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-700/60 cursor-pointer select-none"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
         <div className="flex items-center gap-1.5 font-bold font-mono text-[11px] uppercase tracking-wide text-blue-700 dark:text-blue-400">
           <span className="material-symbols-outlined text-[17px] text-blue-600 dark:text-blue-400">
             alt_route
@@ -74,7 +79,7 @@ export function PointToPointRoutePlanner({
           <span>Point-to-Point Route Planner</span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
           {activeRoute ? (
             <span
               data-testid="route-planner-status-badge"
@@ -84,7 +89,10 @@ export function PointToPointRoutePlanner({
               Active
             </span>
           ) : (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-slate-500 dark:text-slate-400">
+            <span
+              data-testid="route-planner-status-badge"
+              className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium text-slate-500 dark:text-slate-400"
+            >
               No Route
             </span>
           )}
@@ -346,11 +354,13 @@ export function PointToPointRoutePlanner({
                       : 'bg-teal-100 text-teal-800 border-teal-300 dark:bg-teal-900/60 dark:text-teal-200 dark:border-teal-700'
                   }`}
                 >
-                  {activeRoute.isNonRoadResource
-                    ? 'Waterway / Air Transit'
-                    : activeRoute.source === 'OSRM'
-                      ? 'OSRM Road Route'
-                      : 'Direct / Air'}
+                  {activeRoute.source === 'OSRM'
+                    ? 'OSRM Road Route'
+                    : activeRoute.resourceType === 'BOAT'
+                      ? 'Waterway Transit'
+                      : activeRoute.resourceType === 'HELICOPTER'
+                        ? 'Air Transit'
+                        : 'Direct / Air'}
                 </span>
               </div>
 

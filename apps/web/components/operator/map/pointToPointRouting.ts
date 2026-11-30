@@ -330,113 +330,57 @@ export async function resolvePointToPointRoute({
   }
 
   // 3. Identify involved resource / vehicle
-  const resourceUnit =
-    origin.category === 'RESOURCE'
-      ? origin
-      : destination.category === 'RESOURCE'
-        ? destination
-        : null;
+  const originIsResource = origin.category === 'RESOURCE';
+  const destIsResource = destination.category === 'RESOURCE';
 
-  const unitId = resourceUnit?.id || 'res_truck_ncr_1';
-  const unitName = resourceUnit?.name || 'Delhi Rescue Vehicle';
+  const originType = originIsResource
+    ? origin.resourceType ||
+      resourceTypeMap?.get(origin.id) ||
+      (origin.id.includes('boat') ? 'BOAT' : 'HIGH_WATER_VEHICLE')
+    : undefined;
+  const destType = destIsResource
+    ? destination.resourceType ||
+      resourceTypeMap?.get(destination.id) ||
+      (destination.id.includes('boat') ? 'BOAT' : 'HIGH_WATER_VEHICLE')
+    : undefined;
+
+  const originIsNonRoad =
+    originIsResource && isNonRoadResource(origin.id, originType, resourceTypeMap);
+  const destIsNonRoad =
+    destIsResource && isNonRoadResource(destination.id, destType, resourceTypeMap);
+  const hasNonRoadResource = originIsNonRoad || destIsNonRoad;
+  const nonRoadEntity = originIsNonRoad ? origin : destIsNonRoad ? destination : null;
+  const nonRoadType = originIsNonRoad ? originType : destType;
+
+  // The primary resource for identification and speed
+  const primaryResource = originIsResource ? origin : destIsResource ? destination : null;
+  const unitId = primaryResource?.id || 'res_truck_ncr_1';
+  const unitName = primaryResource?.name || 'Delhi Rescue Vehicle';
   const unitType =
-    resourceUnit?.resourceType ||
-    resourceTypeMap?.get(unitId) ||
-    (unitId.includes('boat') ? 'BOAT' : 'HIGH_WATER_VEHICLE');
+    originType || destType || (unitId.includes('boat') ? 'BOAT' : 'HIGH_WATER_VEHICLE');
 
-  const isNonRoad = isNonRoadResource(unitId, unitType, resourceTypeMap);
+  // 4. Case A: OSRM Road Mode (Strict Road Navigation)
+  if (mode === 'ROAD') {
+    // If a non-road watercraft or aircraft is selected in OSRM Road mode, do NOT silently fall back to straight line.
+    // Instead, return a clear validation error advising the operator to switch to Direct / Air mode.
+    if (hasNonRoadResource && nonRoadEntity) {
+      const typeLabel = nonRoadType === 'BOAT' ? 'watercraft' : 'aircraft';
+      return {
+        route: null,
+        error: `${nonRoadEntity.name} is a ${typeLabel} and does not support OSRM road navigation. Switch to Direct / Air mode to view waterway/air transit.`,
+      };
+    }
 
-  // 4. Case A: Non-road resource (BOAT or HELICOPTER)
-  // Maintains direct straight-line transit geometry across waterways and air paths
-  if (isNonRoad) {
-    const distanceKm = computeDirectDistanceKm(
-      [origin.lat, origin.lng],
-      [destination.lat, destination.lng],
-    );
-    const speed = resourceUnit?.speedKmH || (unitType === 'HELICOPTER' ? 80 : 25);
-    const durationMinutes = distanceKm > 0 ? Number(((distanceKm / speed) * 60).toFixed(1)) : 0;
-
-    const route: PointToPointRoute = {
-      id: `p2p-${origin.id}-${destination.id}`,
-      origin,
-      destination,
-      coordinates: [
-        [origin.lat, origin.lng],
-        [destination.lat, destination.lng],
-      ],
-      distanceKm,
-      durationMinutes,
-      source: 'STRAIGHT_LINE',
-      isNonRoadResource: true,
-      resourceName: unitName,
-      resourceType: unitType,
-      mode: 'ROAD', // Non-road resources stay straight-line regardless of toggle
-    };
-
-    return { route, error: null };
-  }
-
-  // 5. Case B: Road vehicle with DIRECT / AIR mode selected
-  if (mode === 'DIRECT') {
-    const distanceKm = computeDirectDistanceKm(
-      [origin.lat, origin.lng],
-      [destination.lat, destination.lng],
-    );
-    const speed = resourceUnit?.speedKmH || 35;
-    const durationMinutes = distanceKm > 0 ? Number(((distanceKm / speed) * 60).toFixed(1)) : 0;
-
-    const route: PointToPointRoute = {
-      id: `p2p-${origin.id}-${destination.id}-direct`,
-      origin,
-      destination,
-      coordinates: [
-        [origin.lat, origin.lng],
-        [destination.lat, destination.lng],
-      ],
-      distanceKm,
-      durationMinutes,
-      source: 'STRAIGHT_LINE',
-      isNonRoadResource: false,
-      resourceName: unitName,
-      resourceType: unitType,
-      mode: 'DIRECT',
-    };
-
-    return { route, error: null };
-  }
-
-  // 6. Case C: Road vehicle with ROAD mode selected (OSRM Road Network)
-  // Step 1: Check existing assignment legs
-  const cachedLeg = findExistingAssignmentLeg(origin, destination, assignments, unitId);
-  if (cachedLeg && cachedLeg.coordinates.length >= 2) {
-    const route: PointToPointRoute = {
-      id: `p2p-${origin.id}-${destination.id}-cached`,
-      origin,
-      destination,
-      coordinates: cachedLeg.coordinates,
-      distanceKm: cachedLeg.distanceKm,
-      durationMinutes: cachedLeg.durationMinutes,
-      source: 'OSRM',
-      isNonRoadResource: false,
-      resourceName: unitName,
-      resourceType: unitType,
-      mode: 'ROAD',
-    };
-    return { route, error: null };
-  }
-
-  // Step 2: Fetch via OSRM service
-  try {
-    const osrmRes = await osrmFetcher([origin.lat, origin.lng], [destination.lat, destination.lng]);
-
-    if (osrmRes && osrmRes.coordinates.length >= 2) {
+    // Step 1: Check existing assignment legs
+    const cachedLeg = findExistingAssignmentLeg(origin, destination, assignments, unitId);
+    if (cachedLeg && cachedLeg.coordinates.length >= 2) {
       const route: PointToPointRoute = {
-        id: `p2p-${origin.id}-${destination.id}-osrm`,
+        id: `p2p-${origin.id}-${destination.id}-cached`,
         origin,
         destination,
-        coordinates: osrmRes.coordinates,
-        distanceKm: osrmRes.distanceKm,
-        durationMinutes: osrmRes.durationMinutes,
+        coordinates: cachedLeg.coordinates,
+        distanceKm: cachedLeg.distanceKm,
+        durationMinutes: cachedLeg.durationMinutes,
         source: 'OSRM',
         isNonRoadResource: false,
         resourceName: unitName,
@@ -445,14 +389,73 @@ export async function resolvePointToPointRoute({
       };
       return { route, error: null };
     }
-  } catch {
-    // fall through to error
+
+    // Step 2: Fetch via OSRM service
+    try {
+      const osrmRes = await osrmFetcher(
+        [origin.lat, origin.lng],
+        [destination.lat, destination.lng],
+      );
+
+      if (osrmRes && osrmRes.coordinates.length >= 2) {
+        const route: PointToPointRoute = {
+          id: `p2p-${origin.id}-${destination.id}-osrm`,
+          origin,
+          destination,
+          coordinates: osrmRes.coordinates,
+          distanceKm: osrmRes.distanceKm,
+          durationMinutes: osrmRes.durationMinutes,
+          source: 'OSRM',
+          isNonRoadResource: false,
+          resourceName: unitName,
+          resourceType: unitType,
+          mode: 'ROAD',
+        };
+        return { route, error: null };
+      }
+    } catch {
+      // fall through to error
+    }
+
+    // Step 3: Road routing failure policy: Return clear error; do NOT fabricate fake coordinates
+    return {
+      route: null,
+      error:
+        'Road route unavailable. OSRM could not calculate a valid road route for this pair. Switch to Direct / Air mode to view a straight-line estimate.',
+    };
   }
 
-  // Step 3: Road routing failure policy: Return clear error; do NOT fabricate fake coordinates
-  return {
-    route: null,
-    error:
-      'Road route unavailable. OSRM could not calculate a valid road route for this pair. Switch to Direct / Air mode to view a straight-line estimate.',
+  // 5. Case B: DIRECT / AIR mode
+  // Generates straight-line transit geometry across waterways, airspace, or direct paths
+  const distanceKm = computeDirectDistanceKm(
+    [origin.lat, origin.lng],
+    [destination.lat, destination.lng],
+  );
+  const speed =
+    primaryResource?.speedKmH ||
+    (hasNonRoadResource && nonRoadType === 'HELICOPTER'
+      ? 80
+      : hasNonRoadResource && nonRoadType === 'BOAT'
+        ? 25
+        : 35);
+  const durationMinutes = distanceKm > 0 ? Number(((distanceKm / speed) * 60).toFixed(1)) : 0;
+
+  const route: PointToPointRoute = {
+    id: `p2p-${origin.id}-${destination.id}-direct`,
+    origin,
+    destination,
+    coordinates: [
+      [origin.lat, origin.lng],
+      [destination.lat, destination.lng],
+    ],
+    distanceKm,
+    durationMinutes,
+    source: 'STRAIGHT_LINE',
+    isNonRoadResource: hasNonRoadResource,
+    resourceName: unitName,
+    resourceType: unitType,
+    mode: 'DIRECT',
   };
+
+  return { route, error: null };
 }

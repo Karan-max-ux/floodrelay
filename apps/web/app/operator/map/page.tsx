@@ -302,26 +302,18 @@ function OperatorMapContent() {
     [p2pStartId, p2pDestId],
   );
 
-  // When routeMode changes and a route is active, update the route
+  // When routeMode changes globally, invalidate any active point-to-point route
+  // The operator must explicitly click "Show Route" for the newly selected mode
   useEffect(() => {
-    if (activeP2pRoute && p2pStartId && p2pDestId) {
-      const origin = allPoints.get(p2pStartId);
-      const destination = allPoints.get(p2pDestId);
-      if (origin && destination) {
-        resolvePointToPointRoute({
-          origin,
-          destination,
-          mode: routeMode,
-          assignments,
-          resourceTypeMap,
-        }).then((res) => {
-          if (res.route) {
-            setActiveP2pRoute(res.route);
-          }
-        });
-      }
-    }
+    setActiveP2pRoute(null);
+    setP2pError(null);
   }, [routeMode]);
+
+  const handleSwitchP2pRouteMode = useCallback((mode: RouteMode) => {
+    setRouteMode(mode);
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
 
   // Switch to road mode and retry fetching geometry
   const handleSwitchToRoadMode = useCallback(async () => {
@@ -746,7 +738,7 @@ function OperatorMapContent() {
           }`}
         >
           {/* Top-left Floating Layer & Filter Controls */}
-          <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-2xl">
+          <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100%-22rem)] md:max-w-md xl:max-w-xl">
             {/* Collapsed State: Compact Toggle Button to Show Map Overview */}
             {!isOverviewExpanded && (
               <div>
@@ -1080,25 +1072,6 @@ function OperatorMapContent() {
                 )}
               </div>
             )}
-
-            {/* Point-to-Point Route Planner (Google Maps Style) */}
-            <PointToPointRoutePlanner
-              startingPoints={startingPoints}
-              destinationPoints={destinationPoints}
-              startPointId={p2pStartId}
-              destPointId={p2pDestId}
-              onSelectStartPoint={handleSelectP2pStart}
-              onSelectDestPoint={handleSelectP2pDest}
-              onSwapPoints={handleSwapP2pPoints}
-              onShowRoute={handleShowP2pRoute}
-              onClearRoute={handleClearP2pRoute}
-              activeRoute={activeP2pRoute}
-              isLoading={isCalculatingP2p}
-              error={p2pError}
-              routeMode={routeMode}
-              onSwitchRouteMode={setRouteMode}
-              isLight={isLight}
-            />
 
             {/* Repair Route Overlay: Empty State Notice */}
             {effectiveLayers.repairOverlay && repairAssignments.length === 0 && (
@@ -1613,6 +1586,30 @@ function OperatorMapContent() {
                       : 'Road vehicles follow OpenStreetMap streets; watercraft and air units stay straight-line.'}
               </p>
             </div>
+          </div>
+
+          {/* Top-Right Dedicated Point-to-Point Route Planner (Positioned with clear separation from zoom tools and legend) */}
+          <div
+            className="absolute top-3 right-14 z-30 w-80 sm:w-80 xl:w-96 max-w-[calc(100vw-5rem)] pointer-events-auto"
+            data-testid="route-planner-container"
+          >
+            <PointToPointRoutePlanner
+              startingPoints={startingPoints}
+              destinationPoints={destinationPoints}
+              startPointId={p2pStartId}
+              destPointId={p2pDestId}
+              onSelectStartPoint={handleSelectP2pStart}
+              onSelectDestPoint={handleSelectP2pDest}
+              onSwapPoints={handleSwapP2pPoints}
+              onShowRoute={handleShowP2pRoute}
+              onClearRoute={handleClearP2pRoute}
+              activeRoute={activeP2pRoute}
+              isLoading={isCalculatingP2p}
+              error={p2pError}
+              routeMode={routeMode}
+              onSwitchRouteMode={handleSwitchP2pRouteMode}
+              isLight={isLight}
+            />
           </div>
 
           {/* Top Right Floating Navigation Tools */}

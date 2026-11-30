@@ -832,11 +832,13 @@ export default function LeafletMapCanvas({
                     {pointToPointRoute.origin.name} &rarr; {pointToPointRoute.destination.name}
                   </div>
                   <div className="text-[11px] font-semibold text-blue-700">
-                    {pointToPointRoute.isNonRoadResource
-                      ? 'Waterway / Air Transit Vector'
-                      : pointToPointRoute.source === 'OSRM'
-                        ? 'OSRM Road Route'
-                        : 'Direct Transit Vector'}
+                    {pointToPointRoute.source === 'OSRM'
+                      ? 'OSRM Road Route'
+                      : pointToPointRoute.resourceType === 'BOAT'
+                        ? 'Waterway Transit Vector'
+                        : pointToPointRoute.resourceType === 'HELICOPTER'
+                          ? 'Air Transit Vector'
+                          : 'Direct Transit Vector'}
                   </div>
                   <div className="text-[11px] font-mono text-slate-700">
                     {formatDistanceKm(pointToPointRoute.distanceKm)} &bull;{' '}
