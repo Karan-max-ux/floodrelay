@@ -78,6 +78,22 @@ const config: Config = {
         'brand-muted-text': '#BFC8C9',
         'brand-slate-text': '#3A485B',
         'brand-border': '#CBD5E1',
+
+        // Graphite Console (Operator Portal Dark Design System)
+        'gc-canvas': '#0A0A0A',
+        'gc-surface': '#141414',
+        'gc-raised': '#1C1C1C',
+        'gc-hover': '#232323',
+        'gc-border': '#262626',
+        'gc-border-strong': '#333333',
+        'gc-text': '#FAFAFA',
+        'gc-text-secondary': '#A3A3A3',
+        'gc-text-muted': '#8A8A8A',
+        'gc-critical': '#F87171',
+        'gc-high': '#FB923C',
+        'gc-warning': '#FBBF24',
+        'gc-safe': '#4ADE80',
+        'gc-teal': '#2DD4BF',
       },
       borderRadius: {
         DEFAULT: '0.125rem',
@@ -102,6 +118,8 @@ const config: Config = {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        geist: ['Geist', 'Inter', 'system-ui', 'sans-serif'],
+        'geist-mono': ['Geist Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
         inter: ['Inter', 'system-ui', 'sans-serif'],
         manrope: ['Manrope', 'system-ui', 'sans-serif'],
         'public-sans': ['Public Sans', 'system-ui', 'sans-serif'],

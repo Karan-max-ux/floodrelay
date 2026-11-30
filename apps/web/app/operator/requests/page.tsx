@@ -1,130 +1,142 @@
 'use client';
 
-import { formatRegionDateTime, formatRegionTime } from '@/lib/region';
-import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import Link from 'next/link';
-import type { RescueRequest, UrgencyLevel, RequestStatus } from '@floodrelay/shared';
+import { useSearchParams } from 'next/navigation';
+import type { RescueRequest, UrgencyLevel } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
-import { UrgencyBadge } from '@/components/ui/UrgencyBadge';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { formatRegionDateTime } from '@/lib/region';
+import StatusBadge from '@/components/ui/StatusBadge';
+import UrgencyBadge from '@/components/ui/UrgencyBadge';
+import {
+  IconSearch,
+  IconClose,
+  IconRefresh,
+  IconCopy,
+  IconCheck,
+  IconMedical,
+  IconInfo,
+  IconAssignments,
+  IconLiveMap,
+  IconExternalLink,
+} from '@/components/operator/OperatorIcons';
 
-function OperatorRequestsContent() {
+function RequestsContent() {
   const searchParams = useSearchParams();
-  const inspectId = searchParams.get('inspect');
+  const initialUrgency = (searchParams.get('urgency')?.toUpperCase() || 'ALL') as
+    UrgencyLevel | 'ALL';
+  const inspectIdParam = searchParams.get('inspect');
 
   const [requests, setRequests] = useState<RescueRequest[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
+  const [urgencyFilter, setUrgencyFilter] = useState<UrgencyLevel | 'ALL'>(
+    ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].includes(initialUrgency) ? initialUrgency : 'ALL',
+  );
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'RESCUED' | 'CANCELLED'
+  >('ALL');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'REPORTED' | 'SIMULATED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | UrgencyLevel>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | RequestStatus>('ALL');
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(inspectId);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(inspectIdParam);
+  const [copiedCoordsId, setCopiedCoordsId] = useState<string | null>(null);
 
   const loadRequests = useCallback(
-    async (isManual = false) => {
+    async (isInitial = false) => {
       try {
-        if (isManual) {
-          setIsRefreshing(true);
-        } else {
-          setIsLoading(true);
-        }
+        if (isInitial) setIsLoading(true);
+        else setIsRefreshing(true);
         setError(null);
+
         const data = await apiClient.listRequests();
         setRequests(data || []);
-        setLastRefreshed(new Date());
 
-        // If an inspect query param is present, select that item if it exists
-        if (inspectId && data.some((r) => r.id === inspectId)) {
-          setSelectedRequestId(inspectId);
-        } else if (!selectedRequestId && data.length > 0) {
-          setSelectedRequestId(data[0]?.id || null);
+        if (inspectIdParam && data?.some((r) => r.id === inspectIdParam)) {
+          setSelectedRequestId(inspectIdParam);
+        } else if (!selectedRequestId && data && data.length > 0) {
+          setSelectedRequestId(data[0].id);
         }
       } catch (err) {
-        setError((err as Error).message || 'Failed to fetch rescue requests from API');
+        setError((err as Error).message || 'Failed to retrieve rescue requests');
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [inspectId, selectedRequestId],
+    [inspectIdParam, selectedRequestId],
   );
 
   useEffect(() => {
-    loadRequests();
+    loadRequests(true);
   }, [loadRequests]);
 
   const filteredRequests = useMemo(() => {
     return requests.filter((req) => {
-      if (urgencyFilter !== 'ALL' && req.urgency !== urgencyFilter) {
-        return false;
-      }
-      if (statusFilter !== 'ALL' && req.status !== statusFilter) {
-        return false;
-      }
-      if (searchQuery.trim()) {
+      const currentStatus = req.status || 'PENDING';
+      if (urgencyFilter !== 'ALL' && req.urgency !== urgencyFilter) return false;
+      if (statusFilter !== 'ALL' && currentStatus !== statusFilter) return false;
+      if (sourceFilter !== 'ALL' && (req.source || 'REPORTED') !== sourceFilter) return false;
+
+      if (searchQuery.trim() !== '') {
         const q = searchQuery.toLowerCase();
         const matchesId = req.id.toLowerCase().includes(q);
-        const matchesNotes = req.notes?.toLowerCase().includes(q);
-        const matchesCoords = req.lat.toString().includes(q) || req.lng.toString().includes(q);
-        const matchesPeople = req.peopleCount.toString() === q;
-        if (!matchesId && !matchesNotes && !matchesCoords && !matchesPeople) {
-          return false;
-        }
+        const matchesNotes = (req.notes || '').toLowerCase().includes(q);
+        const matchesCoords = `${req.lat},${req.lng}`.includes(q);
+        if (!matchesId && !matchesNotes && !matchesCoords) return false;
       }
       return true;
     });
-  }, [requests, searchQuery, urgencyFilter, statusFilter]);
+  }, [requests, urgencyFilter, statusFilter, sourceFilter, searchQuery]);
 
-  // Selected request object
   const selectedRequest = useMemo(() => {
-    if (!selectedRequestId) {
-      return filteredRequests[0] || null;
+    return (
+      filteredRequests.find((r) => r.id === selectedRequestId) ||
+      requests.find((r) => r.id === selectedRequestId) ||
+      filteredRequests[0] ||
+      null
+    );
+  }, [filteredRequests, requests, selectedRequestId]);
+
+  const handleCopyCoordinates = async (req: RescueRequest) => {
+    const coordStr = `${req.lat.toFixed(6)}, ${req.lng.toFixed(6)}`;
+    try {
+      await navigator.clipboard?.writeText(coordStr);
+      setCopiedCoordsId(req.id);
+      setTimeout(() => setCopiedCoordsId(null), 1800);
+    } catch {
+      setCopiedCoordsId(null);
     }
-    return requests.find((r) => r.id === selectedRequestId) || filteredRequests[0] || null;
-  }, [requests, selectedRequestId, filteredRequests]);
+  };
 
   return (
-    <div className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Top Header & Triage Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-outline-variant">
+    <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-xl font-bold text-on-surface">Rescue Request Management</h1>
-            <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-tertiary-container text-on-tertiary">
-              {filteredRequests.length} Active / {requests.length} Total
-            </span>
-          </div>
-          <p className="text-xs text-on-surface-variant">
-            Inbound citizen distress queue with automated urgency triage, proximity grouping, and
-            duplicate detection.
+          <h2 className="text-base sm:text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            Rescue Requests Queue
+          </h2>
+          <p className="text-xs text-[#8A8A8A] mt-0.5">
+            Triage live Delhi NCR citizen distress calls, check duplicate flags, and route eligible
+            incidents to assignment planning.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-900/40 text-emerald-300 border border-emerald-600/50 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            POSTGIS SNAPSHOT
-          </span>
-          {lastRefreshed && (
-            <span className="text-[11px] text-on-surface-variant font-mono hidden md:inline">
-              Synced {formatRegionTime(lastRefreshed)}
-            </span>
-          )}
+
+        <div className="flex items-center gap-2.5">
+          <div className="px-3 h-8 rounded-md bg-[#141414] border border-[#262626] text-xs font-geist-mono text-[#A3A3A3] flex items-center tabular-nums">
+            {filteredRequests.length} Matching · {requests.length} Total
+          </div>
           <button
-            onClick={() => loadRequests(true)}
-            disabled={isRefreshing || isLoading}
-            className="flex items-center gap-1 px-3 py-1.5 rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors disabled:opacity-50"
-            title="Refresh requests"
+            className="h-8 px-3 rounded-md bg-[#1C1C1C] border border-[#262626] hover:bg-[#232323] hover:border-[#333333] text-xs font-medium text-[#FAFAFA] transition-colors flex items-center gap-1.5"
+            disabled={isRefreshing}
+            onClick={() => loadRequests(false)}
             type="button"
           >
-            <span
-              className={`material-symbols-outlined text-[16px] ${isRefreshing ? 'animate-spin' : ''}`}
-            >
-              refresh
-            </span>
+            <IconRefresh
+              className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2DD4BF]' : ''}`}
+            />
             <span>Refresh</span>
           </button>
         </div>
@@ -132,30 +144,28 @@ function OperatorRequestsContent() {
 
       {/* Error Alert */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-800 text-red-200 flex items-center justify-between gap-3 text-xs">
+        <div className="p-3.5 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-[#F87171] flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-red-400">error</span>
+            <IconInfo className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
           <button
             onClick={() => loadRequests(false)}
-            className="px-3 py-1 rounded bg-red-900 hover:bg-red-800 text-white font-bold transition-colors"
+            className="px-3 py-1 rounded-md bg-[#F87171] text-[#0A0A0A] font-semibold transition-colors"
             type="button"
           >
-            Retry Connection
+            Retry
           </button>
         </div>
       )}
 
       {/* FILTER & SEARCH TOOLBAR */}
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
         {/* Search Bar */}
         <div className="relative flex-1 max-w-md">
-          <span className="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant text-[20px]">
-            search
-          </span>
+          <IconSearch className="w-4 h-4 absolute left-3 top-2.5 text-[#8A8A8A]" />
           <input
-            className="w-full pl-9 pr-4 py-2 bg-surface-container-low border border-outline-variant rounded-lg text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-full h-9 pl-9 pr-8 bg-[#1C1C1C] border border-[#262626] rounded-lg text-xs text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/40"
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by Request ID, GPS coords, or notes..."
             type="text"
@@ -163,27 +173,28 @@ function OperatorRequestsContent() {
           />
           {searchQuery && (
             <button
-              className="absolute right-3 top-2.5 text-on-surface-variant hover:text-on-surface"
+              aria-label="Clear search"
+              className="absolute right-2.5 top-2.5 text-[#8A8A8A] hover:text-[#FAFAFA]"
               onClick={() => setSearchQuery('')}
               type="button"
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
+              <IconClose className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Segmented Filters */}
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Urgency Filter */}
-          <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-outline-variant text-xs overflow-x-auto max-w-full">
-            <span className="px-2 text-on-surface-variant font-medium">Urgency:</span>
+          <div className="flex items-center gap-1 bg-[#1C1C1C] p-1 rounded-lg border border-[#262626] text-[11px] overflow-x-auto max-w-full">
+            <span className="px-2 text-[#8A8A8A] font-geist-mono uppercase">Urgency</span>
             {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((lvl) => (
               <button
                 key={lvl}
-                className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                className={`px-2 py-1 rounded text-[11px] font-geist-mono font-medium transition-colors ${
                   urgencyFilter === lvl
-                    ? 'bg-primary-container text-on-primary shadow-xs'
-                    : 'text-on-surface-variant hover:text-on-surface'
+                    ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                    : 'text-[#A3A3A3] hover:text-[#FAFAFA]'
                 }`}
                 onClick={() => setUrgencyFilter(lvl)}
                 type="button"
@@ -194,16 +205,16 @@ function OperatorRequestsContent() {
           </div>
 
           {/* Status Filter */}
-          <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-outline-variant text-xs overflow-x-auto max-w-full">
-            <span className="px-2 text-on-surface-variant font-medium">Status:</span>
+          <div className="flex items-center gap-1 bg-[#1C1C1C] p-1 rounded-lg border border-[#262626] text-[11px] overflow-x-auto max-w-full">
+            <span className="px-2 text-[#8A8A8A] font-geist-mono uppercase">Status</span>
             {(['ALL', 'PENDING', 'ASSIGNED', 'IN_TRANSIT', 'RESCUED', 'CANCELLED'] as const).map(
               (st) => (
                 <button
                   key={st}
-                  className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                  className={`px-2 py-1 rounded text-[11px] font-geist-mono font-medium transition-colors whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-primary-container text-on-primary shadow-xs'
-                      : 'text-on-surface-variant hover:text-on-surface'
+                      ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                      : 'text-[#A3A3A3] hover:text-[#FAFAFA]'
                   }`}
                   onClick={() => setStatusFilter(st)}
                   type="button"
@@ -213,55 +224,73 @@ function OperatorRequestsContent() {
               ),
             )}
           </div>
+
+          {/* Provenance Filter */}
+          <div className="flex items-center gap-1 bg-[#1C1C1C] p-1 rounded-lg border border-[#262626] text-[11px]">
+            <span className="px-2 text-[#8A8A8A] font-geist-mono uppercase">Source</span>
+            {(['ALL', 'REPORTED', 'SIMULATED'] as const).map((src) => (
+              <button
+                key={src}
+                className={`px-2 py-1 rounded text-[11px] font-geist-mono font-medium transition-colors ${
+                  sourceFilter === src
+                    ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                    : 'text-[#A3A3A3] hover:text-[#FAFAFA]'
+                }`}
+                onClick={() => setSourceFilter(src)}
+                type="button"
+              >
+                {src}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* TWO-COLUMN WORKSPACE: Request Table/List & Selected Detail Inspector */}
+      {/* TWO-COLUMN WORKSPACE: Request Table (8 cols) & Inspector (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Requests Table (8 cols on lg) */}
-        <section className="lg:col-span-8 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-xs">
+        {/* Left Column: Requests Table */}
+        <section className="lg:col-span-8 bg-[#141414] border border-[#262626] rounded-xl overflow-hidden">
           {isLoading && requests.length === 0 ? (
-            <div className="p-8 space-y-3">
+            <div className="p-6 space-y-2.5">
               {[1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="h-10 rounded bg-surface-container-low animate-pulse" />
+                <div key={i} className="h-11 rounded-md bg-[#1C1C1C] animate-pulse" />
               ))}
             </div>
           ) : requests.length === 0 ? (
-            <div className="p-12 text-center text-on-surface-variant space-y-3">
-              <span className="material-symbols-outlined text-4xl text-emerald-500">task_alt</span>
-              <p className="text-sm font-semibold text-on-surface">
-                No rescue requests in database
-              </p>
+            <div className="p-12 text-center text-[#8A8A8A] space-y-3">
+              <IconCheck className="w-8 h-8 text-[#4ADE80] mx-auto" />
+              <p className="text-sm font-medium text-[#FAFAFA]">No rescue requests in database</p>
               <p className="text-xs max-w-md mx-auto">
-                The database is clean. Emergency rescue requests submitted by citizens via the
-                public portal will appear here instantly.
+                Emergency rescue requests submitted by citizens via the public portal appear here in
+                real time.
               </p>
               <div className="pt-2">
                 <Link
-                  href="/citizen"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold hover:bg-primary-container transition-colors"
+                  href="/citizen/request"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#1C1C1C] border border-[#333333] hover:bg-[#232323] text-[#FAFAFA] text-xs font-medium transition-colors"
                 >
-                  <span>Submit Test Citizen Request</span>
-                  <span className="material-symbols-outlined text-xs">open_in_new</span>
+                  <span>Open Citizen Intake Portal</span>
+                  <IconExternalLink className="w-3.5 h-3.5 text-[#8A8A8A]" />
                 </Link>
               </div>
             </div>
           ) : filteredRequests.length === 0 ? (
-            <div className="p-12 text-center text-on-surface-variant space-y-3">
-              <span className="material-symbols-outlined text-4xl text-outline">search_off</span>
-              <p className="text-sm font-semibold text-on-surface">
+            <div className="p-12 text-center text-[#8A8A8A] space-y-3">
+              <IconSearch className="w-7 h-7 text-[#8A8A8A] mx-auto" />
+              <p className="text-sm font-medium text-[#FAFAFA]">
                 No distress requests match your filter
               </p>
               <p className="text-xs max-w-sm mx-auto">
-                Try clearing your search terms or selecting &quot;ALL&quot; across urgency and
-                status categories.
+                Try clearing search terms or selecting &quot;ALL&quot; across urgency, status, and
+                source filters.
               </p>
               <button
-                className="px-4 py-2 rounded-lg bg-surface-container text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
+                className="px-3.5 py-1.5 rounded-md bg-[#1C1C1C] border border-[#333333] text-xs font-medium text-[#FAFAFA] hover:bg-[#232323] transition-colors"
                 onClick={() => {
                   setSearchQuery('');
                   setUrgencyFilter('ALL');
                   setStatusFilter('ALL');
+                  setSourceFilter('ALL');
                 }}
                 type="button"
               >
@@ -272,17 +301,17 @@ function OperatorRequestsContent() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-surface-container border-b border-outline-variant text-on-surface-variant font-mono font-semibold">
-                    <th className="py-3 px-4">Request ID</th>
-                    <th className="py-3 px-4">Urgency</th>
-                    <th className="py-3 px-4">Pax</th>
-                    <th className="py-3 px-4">Coordinates</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Report Notes</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                  <tr className="bg-[#1C1C1C] border-b border-[#262626] text-[#8A8A8A] font-geist-mono text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-4 font-medium">Request ID</th>
+                    <th className="py-3 px-4 font-medium">Urgency</th>
+                    <th className="py-3 px-4 font-medium">Pax</th>
+                    <th className="py-3 px-4 font-medium">Coordinates</th>
+                    <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 font-medium">Report Notes</th>
+                    <th className="py-3 px-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-outline-variant/60">
+                <tbody className="divide-y divide-[#262626]">
                   {filteredRequests.map((req) => {
                     const isSelected = selectedRequest?.id === req.id;
                     return (
@@ -290,40 +319,47 @@ function OperatorRequestsContent() {
                         key={req.id}
                         className={`transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-primary-fixed/20 border-l-4 border-l-primary'
-                            : 'hover:bg-surface-container-low'
+                            ? 'bg-[#232323] border-l-2 border-l-[#FAFAFA]'
+                            : 'hover:bg-[#1C1C1C]/70'
                         }`}
                         onClick={() => setSelectedRequestId(req.id)}
                       >
-                        <td className="py-3 px-4 font-mono font-bold text-on-surface">
+                        <td className="py-3 px-4 font-geist-mono font-medium text-[#FAFAFA] whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span>{req.id}</span>
                             {req.isFlaggedDuplicate && (
                               <span
-                                className="px-1.5 py-0.2 rounded text-[10px] bg-amber-100 text-amber-900 font-bold"
+                                className="px-1.5 py-0.2 rounded text-[10px] bg-[#FBBF24]/15 text-[#FBBF24] border border-[#FBBF24]/30"
                                 title={`Duplicate report of ${req.duplicateOfId || 'existing ticket'}`}
                               >
                                 DUP
                               </span>
                             )}
+                            {req.source === 'SIMULATED' && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/25">
+                                SIM
+                              </span>
+                            )}
                           </div>
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 whitespace-nowrap">
                           <UrgencyBadge urgency={req.urgency} />
                         </td>
-                        <td className="py-3 px-4 font-bold text-on-surface">{req.peopleCount}</td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-on-surface-variant">
+                        <td className="py-3 px-4 font-geist-mono font-semibold text-[#FAFAFA] tabular-nums">
+                          {req.peopleCount}
+                        </td>
+                        <td className="py-3 px-4 font-geist-mono text-[11px] text-[#A3A3A3] tabular-nums whitespace-nowrap">
                           {req.lat.toFixed(4)}, {req.lng.toFixed(4)}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 whitespace-nowrap">
                           <StatusBadge status={req.status || 'PENDING'} />
                         </td>
-                        <td className="py-3 px-4 max-w-xs truncate text-on-surface-variant">
+                        <td className="py-3 px-4 max-w-xs truncate text-[#A3A3A3]">
                           {req.notes || 'No caller notes'}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
                           <button
-                            className="px-2.5 py-1 rounded bg-surface-container hover:bg-primary hover:text-on-primary font-semibold text-[11px] transition-colors"
+                            className="px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] hover:bg-[#FAFAFA] hover:text-[#0A0A0A] text-[#FAFAFA] font-medium text-[11px] transition-colors"
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedRequestId(req.id);
@@ -342,8 +378,8 @@ function OperatorRequestsContent() {
           )}
         </section>
 
-        {/* Right Column: Selected Request Inspector (4 cols on lg) */}
-        <section className="lg:col-span-4 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-xs sticky top-20">
+        {/* Right Column: Selected Request Inspector */}
+        <section className="lg:col-span-4 bg-[#141414] border border-[#262626] rounded-xl p-5 lg:sticky lg:top-20">
           {selectedRequest ? (
             (() => {
               const isPending = !selectedRequest.status || selectedRequest.status === 'PENDING';
@@ -354,7 +390,7 @@ function OperatorRequestsContent() {
               const statusStr = (selectedRequest.status as string) || 'PENDING';
               if (statusStr === 'ASSIGNED' || selectedRequest.status === 'IN_TRANSIT') {
                 ineligibilityReason =
-                  'Request is already in transit / assigned to an active route plan.';
+                  'Request is already in transit or assigned to an active route plan.';
               } else if (selectedRequest.status === 'RESCUED') {
                 ineligibilityReason = 'Request has already been served and rescued.';
               } else if (selectedRequest.status === 'CANCELLED') {
@@ -366,29 +402,31 @@ function OperatorRequestsContent() {
 
               return (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
-                    <div>
-                      <span className="font-mono text-[10px] uppercase font-bold text-primary block">
+                  <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#262626]">
+                    <div className="min-w-0">
+                      <span className="font-geist-mono text-[10px] uppercase tracking-wider text-[#2DD4BF] block">
                         INSPECTOR PANEL
                       </span>
-                      <h3 className="font-mono text-base font-bold text-on-surface">
+                      <h3 className="font-geist-mono text-sm font-semibold text-[#FAFAFA] truncate mt-0.5">
                         {selectedRequest.id}
                       </h3>
                     </div>
                     <UrgencyBadge urgency={selectedRequest.urgency} />
                   </div>
 
-                  {/* Status and Attributes Strip */}
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-                      <span className="text-[10px] text-on-surface-variant block">Status</span>
+                  {/* Status & Passenger Strip */}
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+                      <span className="text-[10px] font-geist-mono text-[#8A8A8A] uppercase block mb-1">
+                        Status
+                      </span>
                       <StatusBadge status={selectedRequest.status || 'PENDING'} />
                     </div>
-                    <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-                      <span className="text-[10px] text-on-surface-variant block">
-                        Passenger Count
+                    <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+                      <span className="text-[10px] font-geist-mono text-[#8A8A8A] uppercase block mb-1">
+                        Passengers
                       </span>
-                      <span className="font-bold text-on-surface text-sm">
+                      <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                         {selectedRequest.peopleCount} People
                       </span>
                     </div>
@@ -397,36 +435,49 @@ function OperatorRequestsContent() {
                   {/* Detailed Spec List */}
                   <div className="space-y-3 text-xs">
                     <div>
-                      <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-0.5">
-                        Geographic Coordinates
+                      <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
+                        WGS84 Coordinates
                       </span>
-                      <div className="p-2 rounded bg-surface font-mono text-on-surface border border-outline-variant/40 flex items-center justify-between">
+                      <div className="p-2.5 rounded-lg bg-[#1C1C1C] font-geist-mono text-[#FAFAFA] border border-[#262626] flex items-center justify-between gap-2 tabular-nums">
                         <span>
                           {Math.abs(selectedRequest.lat).toFixed(6)}°{' '}
                           {selectedRequest.lat >= 0 ? 'N' : 'S'},{' '}
                           {Math.abs(selectedRequest.lng).toFixed(6)}°{' '}
                           {selectedRequest.lng >= 0 ? 'E' : 'W'}
                         </span>
-                        <span className="material-symbols-outlined text-primary text-base">
-                          pin_drop
-                        </span>
+                        <button
+                          aria-label="Copy WGS84 coordinates"
+                          className="p-1 rounded bg-[#232323] border border-[#333333] text-[#A3A3A3] hover:text-[#FAFAFA] transition-colors inline-flex items-center gap-1 text-[10px]"
+                          onClick={() => void handleCopyCoordinates(selectedRequest)}
+                          type="button"
+                        >
+                          {copiedCoordsId === selectedRequest.id ? (
+                            <>
+                              <IconCheck className="w-3 h-3 text-[#4ADE80]" />
+                              <span className="text-[#4ADE80]">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <IconCopy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
 
                     <div>
-                      <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-0.5">
+                      <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
                         Medical Needs Flag
                       </span>
-                      <div className="p-2 rounded bg-surface text-on-surface border border-outline-variant/40 flex items-center gap-2">
-                        <span
-                          className={`material-symbols-outlined text-base ${
-                            selectedRequest.medicalNeeds ? 'text-tertiary' : 'text-outline'
-                          }`}
-                        >
-                          {selectedRequest.medicalNeeds
-                            ? 'medical_services'
-                            : 'check_box_outline_blank'}
-                        </span>
+                      <div
+                        className={`p-2.5 rounded-lg border flex items-center gap-2 ${
+                          selectedRequest.medicalNeeds
+                            ? 'bg-[#F87171]/10 border-[#F87171]/30 text-[#F87171]'
+                            : 'bg-[#1C1C1C] border-[#262626] text-[#A3A3A3]'
+                        }`}
+                      >
+                        <IconMedical className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {selectedRequest.medicalNeeds
                             ? 'High-priority medical needs reported'
@@ -436,55 +487,64 @@ function OperatorRequestsContent() {
                     </div>
 
                     <div>
-                      <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-0.5">
+                      <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
                         Field Notes &amp; Situation
                       </span>
-                      <p className="p-3 rounded bg-surface border border-outline-variant/40 text-on-surface leading-relaxed">
+                      <p className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] leading-relaxed">
                         {selectedRequest.notes || 'No specific caller instructions logged.'}
                       </p>
                     </div>
 
                     {selectedRequest.isFlaggedDuplicate && (
-                      <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-950">
-                        <div className="flex items-center gap-1.5 font-bold text-[11px] text-amber-800">
-                          <span className="material-symbols-outlined text-[16px]">warning</span>
+                      <div className="p-3 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24]">
+                        <div className="flex items-center gap-1.5 font-semibold text-[11px]">
+                          <IconInfo className="w-3.5 h-3.5 shrink-0" />
                           <span>Potential Duplicate Detected</span>
                         </div>
-                        <p className="text-[11px] mt-1 text-amber-900">
+                        <p className="text-[11px] mt-1 text-[#FAFAFA]/85">
                           Nearby report #{selectedRequest.duplicateOfId || 'associated ticket'}{' '}
                           shares coordinate proximity and similar head count.
                         </p>
                       </div>
                     )}
 
-                    <div>
-                      <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-0.5">
-                        Logged Timestamp
-                      </span>
-                      <div className="p-2 rounded bg-surface font-mono text-on-surface text-[11px] border border-outline-variant/40">
-                        {selectedRequest.createdAt
-                          ? formatRegionDateTime(selectedRequest.createdAt)
-                          : 'Unknown'}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
+                          Source
+                        </span>
+                        <div className="p-2 rounded-lg bg-[#1C1C1C] border border-[#262626] font-geist-mono text-[11px] text-[#FAFAFA]">
+                          {selectedRequest.source || 'REPORTED'}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
+                          Logged Time
+                        </span>
+                        <div className="p-2 rounded-lg bg-[#1C1C1C] border border-[#262626] font-geist-mono text-[11px] text-[#FAFAFA] truncate tabular-nums">
+                          {selectedRequest.createdAt
+                            ? formatRegionDateTime(selectedRequest.createdAt)
+                            : 'Unknown'}
+                        </div>
                       </div>
                     </div>
                   </div>
 
                   {/* Rescue Assignment Action Controls */}
-                  <div className="pt-3 border-t border-outline-variant space-y-2">
+                  <div className="pt-3 border-t border-[#262626] space-y-2.5">
                     {!isEligible && (
-                      <div className="p-2.5 rounded bg-amber-50 border border-amber-300 text-amber-950 text-xs">
-                        <div className="flex items-center gap-1.5 font-bold text-amber-800 text-[11px]">
-                          <span className="material-symbols-outlined text-[16px]">info</span>
-                          <span>Planning Not Applicable:</span>
+                      <div className="p-2.5 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-xs">
+                        <div className="flex items-center gap-1.5 font-semibold text-[#FBBF24] text-[11px]">
+                          <IconInfo className="w-3.5 h-3.5 shrink-0" />
+                          <span>Planning Not Applicable</span>
                         </div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-amber-900">
+                        <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
                           {ineligibilityReason}
                         </p>
                       </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      {/* Plan Rescue Assignment (Primary) */}
                       {isEligible ? (
                         <Link
                           href={`/operator/assignments?requestId=${encodeURIComponent(
@@ -492,33 +552,29 @@ function OperatorRequestsContent() {
                           )}&urgency=${encodeURIComponent(
                             selectedRequest.urgency,
                           )}&peopleCount=${selectedRequest.peopleCount}`}
-                          className="py-2.5 px-3 rounded-lg bg-[#0066CC] hover:bg-[#0055b3] text-white text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                          className="py-2.5 px-3 rounded-lg bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A] text-xs font-semibold text-center transition-colors flex items-center justify-center gap-1.5"
                           title="Plan solver proposal for this request context"
                         >
-                          <span className="material-symbols-outlined text-[16px]">psychology</span>
+                          <IconAssignments className="w-3.5 h-3.5" />
                           <span>Plan Rescue Assignment</span>
                         </Link>
                       ) : (
                         <button
                           type="button"
                           disabled
-                          className="py-2.5 px-3 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-semibold cursor-not-allowed flex items-center justify-center gap-1.5"
+                          className="py-2.5 px-3 rounded-lg bg-[#1C1C1C] text-[#8A8A8A] border border-[#262626] text-xs font-medium cursor-not-allowed flex items-center justify-center gap-1.5"
                           title={ineligibilityReason}
                         >
-                          <span className="material-symbols-outlined text-[16px]">block</span>
                           <span>Plan Ineligible</span>
                         </button>
                       )}
 
-                      {/* View on Map (Secondary) */}
                       <Link
                         href={`/operator/map?requestId=${encodeURIComponent(selectedRequest.id)}`}
-                        className="py-2.5 px-3 rounded-lg border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold text-center transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
-                        title="Locate and focus this request on Operations Map"
+                        className="py-2.5 px-3 rounded-lg border border-[#333333] bg-[#1C1C1C] hover:bg-[#232323] text-[#FAFAFA] text-xs font-medium text-center transition-colors flex items-center justify-center gap-1.5"
+                        title="Locate and focus this request on Live Map"
                       >
-                        <span className="material-symbols-outlined text-[16px] text-[#0066CC]">
-                          map
-                        </span>
+                        <IconLiveMap className="w-3.5 h-3.5 text-[#2DD4BF]" />
                         <span>View on Map</span>
                       </Link>
                     </div>
@@ -527,9 +583,8 @@ function OperatorRequestsContent() {
               );
             })()
           ) : (
-            <div className="p-8 text-center text-on-surface-variant text-xs space-y-2">
-              <span className="material-symbols-outlined text-3xl text-outline">touch_app</span>
-              <p>Select a request from the table to inspect details.</p>
+            <div className="py-12 text-center text-[#8A8A8A] text-xs font-geist-mono">
+              Select a rescue request from the table to inspect full telemetry and dispatch options.
             </div>
           )}
         </section>
@@ -542,12 +597,12 @@ export default function OperatorRequestsPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-on-surface-variant font-mono text-xs">
-          Loading Operator Requests Workspace...
+        <div className="p-8 text-center text-[#8A8A8A] font-geist-mono text-xs">
+          Loading Rescue Requests Queue...
         </div>
       }
     >
-      <OperatorRequestsContent />
+      <RequestsContent />
     </Suspense>
   );
 }

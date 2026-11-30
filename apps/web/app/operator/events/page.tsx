@@ -1,118 +1,120 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useOperationalEvents } from '@/hooks/useOperationalEvents';
-import { LiveStatusIndicator } from '@/components/operator/LiveStatusIndicator';
-import { EventFilters } from '@/components/operator/EventFilters';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiClient } from '@/lib/api/client';
+import type { OperationalEvent, ListOperationalEventsFilter } from '@/lib/api/types';
+import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import { hasPermission } from '@/lib/auth/permissions';
 import { OperationalEventFeed } from '@/components/operator/OperationalEventFeed';
-import type { ListOperationalEventsFilter } from '@/lib/api/types';
-
-const PAGE_SIZE = 24;
+import { EventFilters } from '@/components/operator/EventFilters';
+import { RoadBlockageModal } from '@/components/operator/RoadBlockageModal';
+import { IconEvents, IconHazard, IconInfo, IconRefresh } from '@/components/operator/OperatorIcons';
 
 export default function OperationalEventsPage() {
+  const { operator } = useOperatorAuth();
+  const canManageRoadZones = hasPermission(operator, 'MANAGE_BLOCKED_ZONES');
+
+  const [events, setEvents] = useState<OperationalEvent[]>([]);
   const [filters, setFilters] = useState<ListOperationalEventsFilter>({
-    limit: PAGE_SIZE,
+    limit: 50,
     offset: 0,
   });
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isRoadBlockageOpen, setIsRoadBlockageOpen] = useState(false);
 
-  const {
-    data: events = [],
-    isLoading,
-    isRefreshing,
-    status,
-    lastUpdated,
-    refresh,
-  } = useOperationalEvents({
-    filters,
-    intervalMs: 20000,
-  });
+  const fetchEvents = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const list = await apiClient.listOperationalEvents(filters);
+      setEvents(list || []);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to fetch operational events');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [filters]);
 
-  const currentOffset = filters.offset || 0;
-  const currentLimit = filters.limit || PAGE_SIZE;
-
-  const handleNextPage = () => {
-    setFilters((prev) => ({
-      ...prev,
-      offset: (prev.offset || 0) + currentLimit,
-    }));
-  };
-
-  const handlePrevPage = () => {
-    setFilters((prev) => ({
-      ...prev,
-      offset: Math.max(0, (prev.offset || 0) - currentLimit),
-    }));
-  };
-
-  const handleResetFilters = () => {
-    setFilters({
-      limit: PAGE_SIZE,
-      offset: 0,
-    });
-  };
+  useEffect(() => {
+    fetchEvents();
+  }, [fetchEvents]);
 
   return (
-    <div className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div
+      className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5"
+      data-testid="events-page"
+    >
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container text-xs font-mono font-bold uppercase mb-2">
-            <span className="material-symbols-outlined text-[14px]">radar</span>
-            <span>Live Incident Stream</span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold font-manrope text-on-surface tracking-tight">
-            Operational Event Stream
-          </h1>
-          <p className="text-sm text-on-surface-variant max-w-2xl mt-1">
-            Real-time feed of rescue intake, fleet availability transitions, and road network
-            disruptions recorded by the dispatch engine.
+          <h2 className="text-base sm:text-lg font-semibold text-[#FAFAFA] flex items-center gap-2 tracking-tight">
+            <IconEvents className="w-4 h-4 text-[#2DD4BF]" />
+            <span>Live Operational Events &amp; Affected Scope</span>
+          </h2>
+          <p className="text-xs text-[#8A8A8A] mt-0.5">
+            Real-time stream of distress filings, fleet availability shifts, road blockages, and
+            human-supervised repair evaluation.
           </p>
         </div>
 
-        {/* Polling & Refresh Beacon */}
-        <div className="w-full md:w-auto">
-          <LiveStatusIndicator
-            isRefreshing={isRefreshing}
-            lastUpdated={lastUpdated}
-            onRefresh={refresh}
-            status={status}
-          />
-        </div>
-      </div>
-
-      {/* Filter Toolbar */}
-      <EventFilters filters={filters} onChange={setFilters} onReset={handleResetFilters} />
-
-      {/* Event Feed Cards */}
-      <OperationalEventFeed events={events} isLoading={isLoading} onRefresh={refresh} />
-
-      {/* Pagination Bar */}
-      <div className="flex items-center justify-between pt-4 border-t border-outline-variant/30 text-xs font-mono text-on-surface-variant">
-        <div>
-          <span>
-            Showing offset {currentOffset} – {currentOffset + events.length}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canManageRoadZones && (
+            <button
+              className="h-8 px-3 rounded-md bg-[#F87171]/15 border border-[#F87171]/40 hover:bg-[#F87171]/25 text-[#F87171] text-xs font-medium flex items-center gap-1.5 transition-colors"
+              onClick={() => setIsRoadBlockageOpen(true)}
+              type="button"
+            >
+              <IconHazard className="w-3.5 h-3.5" />
+              <span>Register Road Hazard</span>
+            </button>
+          )}
           <button
-            className="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface hover:bg-surface-variant disabled:opacity-40 transition-colors font-semibold"
-            disabled={currentOffset === 0 || isLoading}
-            onClick={handlePrevPage}
+            className="h-8 px-3 rounded-md bg-[#1C1C1C] border border-[#262626] hover:bg-[#232323] text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 transition-colors"
+            disabled={isLoading}
+            onClick={fetchEvents}
             type="button"
           >
-            ← Previous
-          </button>
-          <button
-            className="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface hover:bg-surface-variant disabled:opacity-40 transition-colors font-semibold"
-            disabled={events.length < currentLimit || isLoading}
-            onClick={handleNextPage}
-            type="button"
-          >
-            Next →
+            <IconRefresh
+              className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#2DD4BF]' : ''}`}
+            />
+            <span>Refresh Feed</span>
           </button>
         </div>
       </div>
+
+      {/* Filters Toolbar */}
+      <EventFilters
+        filters={filters}
+        onChange={setFilters}
+        onReset={() => setFilters({ limit: 50, offset: 0 })}
+      />
+
+      {/* Error State */}
+      {error && (
+        <div className="p-4 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-[#F87171] text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <IconInfo className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            className="px-3 py-1 rounded bg-[#F87171] text-[#0A0A0A] font-semibold"
+            onClick={fetchEvents}
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Events Feed */}
+      <OperationalEventFeed events={events} isLoading={isLoading} onRefresh={fetchEvents} />
+
+      <RoadBlockageModal
+        isOpen={isRoadBlockageOpen}
+        onClose={() => setIsRoadBlockageOpen(false)}
+        onZoneCreated={() => void fetchEvents()}
+      />
     </div>
   );
 }

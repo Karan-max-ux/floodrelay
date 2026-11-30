@@ -6,6 +6,7 @@ import type { RescueResource, ResourceStatus } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
 import { hasPermission } from '@/lib/auth/permissions';
+import { IconClose, IconExternalLink, IconFleet, IconInfo, IconClock } from './OperatorIcons';
 
 export interface ResourceStatusPanelProps {
   resources: RescueResource[];
@@ -34,7 +35,6 @@ export function ResourceStatusPanel({
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationSuccess, setMutationSuccess] = useState<string | null>(null);
 
-  // Dedicated direct database ID override form
   const [directResourceId, setDirectResourceId] = useState<string>('');
   const [directStatus, setDirectStatus] = useState<ResourceStatus>('AVAILABLE');
   const [directReason, setDirectReason] = useState<string>('');
@@ -135,31 +135,31 @@ export function ResourceStatusPanel({
     switch (status) {
       case 'AVAILABLE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#4ADE80]/10 text-[#4ADE80] border border-[#4ADE80]/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80]" />
             AVAILABLE
           </span>
         );
       case 'ASSIGNED':
       case 'EN_ROUTE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse" />
             {status}
           </span>
         );
       case 'MAINTENANCE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24]" />
             MAINTENANCE
           </span>
         );
       case 'OFFLINE':
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F87171]" />
             OFFLINE
           </span>
         );
@@ -168,42 +168,41 @@ export function ResourceStatusPanel({
 
   return (
     <div
-      className={`bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-4 ${className}`}
+      className={`bg-[#141414] border border-[#262626] rounded-xl p-5 space-y-4 text-[#FAFAFA] ${className}`}
       data-testid="resource-status-panel"
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary">directions_boat</span>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#262626]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#1C1C1C] border border-[#262626] flex items-center justify-center">
+            <IconFleet className="w-4 h-4 text-[#2DD4BF]" />
+          </div>
           <div>
-            <h3 className="font-manrope text-base font-bold text-on-surface">
-              Rescue Fleet & Resource Roster
-            </h3>
-            <span className="text-[11px] font-mono text-emerald-500 font-bold">
+            <h3 className="text-sm font-semibold text-[#FAFAFA]">Rescue Fleet & Resource Roster</h3>
+            <span className="text-[10px] font-geist-mono text-[#4ADE80] uppercase tracking-wider font-semibold">
               [AUTHORITATIVE ROSTER]
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/operator/fleet"
-            className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors flex items-center gap-1"
+            className="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] hover:bg-[#232323] hover:border-[#333333] transition-colors inline-flex items-center gap-1.5"
             data-testid="manage-fleet-link"
           >
-            <span className="material-symbols-outlined text-sm">open_in_new</span>
             <span>Manage Fleet</span>
+            <IconExternalLink className="w-3.5 h-3.5 text-[#8A8A8A]" />
           </Link>
           {canManageStatus && (
             <button
-              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 transition-colors flex items-center gap-1"
+              className="text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#333333] bg-[#141414] text-[#A3A3A3] hover:text-[#FAFAFA] hover:bg-[#1C1C1C] transition-colors inline-flex items-center gap-1.5"
               onClick={() => setShowDirectForm(!showDirectForm)}
               type="button"
             >
-              <span className="material-symbols-outlined text-sm">tune</span>
               <span>{showDirectForm ? 'Hide Override Form' : 'Direct DB ID Override'}</span>
             </button>
           )}
           {!canManageStatus && (
-            <span className="text-[11px] font-mono text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">
+            <span className="text-[11px] font-geist-mono text-[#8A8A8A] bg-[#1C1C1C] border border-[#262626] px-2 py-1 rounded">
               Role ({operator?.role || 'OPERATOR'}): View Only
             </span>
           )}
@@ -213,23 +212,21 @@ export function ResourceStatusPanel({
       {/* Connection Error Banner */}
       {error && (
         <div
-          className="p-3 bg-rose-950/30 border border-rose-500/40 rounded-lg text-xs text-rose-200 flex items-start gap-2.5"
+          className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171] flex items-start gap-2.5"
           role="alert"
         >
-          <span className="material-symbols-outlined text-rose-400 text-base shrink-0 mt-0.5">
-            error
-          </span>
-          <div className="space-y-1">
-            <div className="font-bold text-rose-300">Resource Inventory Connection Error</div>
-            <p className="text-rose-200/90 leading-relaxed text-[11px]">{error}</p>
+          <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">Resource Inventory Connection Error</div>
+            <p className="text-[#FAFAFA]/80 leading-relaxed text-[11px]">{error}</p>
           </div>
         </div>
       )}
 
       {/* Stale Cache Notice */}
       {!error && isStale && (
-        <div className="p-2.5 bg-amber-950/20 border border-amber-500/30 rounded-lg text-xs text-amber-300 flex items-center gap-2">
-          <span className="material-symbols-outlined text-amber-400 text-sm shrink-0">history</span>
+        <div className="p-2.5 bg-[#FBBF24]/10 border border-[#FBBF24]/30 rounded-lg text-xs text-[#FBBF24] flex items-center gap-2">
+          <IconClock className="w-4 h-4 shrink-0" />
           <span className="text-[11px]">
             Displaying cached resource roster. Reconnecting to live inventory...
           </span>
@@ -239,26 +236,25 @@ export function ResourceStatusPanel({
       {/* Direct DB Resource Status Override Form */}
       {showDirectForm && canManageStatus && (
         <form
-          className="p-4 bg-surface-container border border-primary/30 rounded-xl space-y-3"
+          className="p-4 bg-[#1C1C1C] border border-[#333333] rounded-xl space-y-3"
           onSubmit={handleDirectStatusUpdate}
         >
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1.5 uppercase tracking-wider font-mono">
-              <span className="material-symbols-outlined text-sm">terminal</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[11px] font-semibold text-[#FAFAFA] uppercase tracking-wider font-geist-mono">
               Authoritative Operational Resource Status Override
             </h4>
-            <span className="text-[10px] text-on-surface-variant font-mono">
+            <span className="text-[10px] text-[#8A8A8A] font-geist-mono">
               PATCH /operations/resources/:id/status
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-on-surface" htmlFor="directIdInput">
+              <label className="text-[11px] font-medium text-[#A3A3A3]" htmlFor="directIdInput">
                 Database Resource ID (UUID)
               </label>
               <input
-                className="w-full h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-xs font-mono text-on-surface focus:ring-1 focus:ring-primary placeholder:text-outline"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#141414] border border-[#262626] text-xs font-geist-mono text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
                 id="directIdInput"
                 onChange={(e) => setDirectResourceId(e.target.value)}
                 placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
@@ -270,13 +266,13 @@ export function ResourceStatusPanel({
 
             <div className="space-y-1">
               <label
-                className="text-[11px] font-semibold text-on-surface"
+                className="text-[11px] font-medium text-[#A3A3A3]"
                 htmlFor="directStatusSelect"
               >
                 Target Status
               </label>
               <select
-                className="w-full h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-xs font-semibold text-on-surface focus:ring-1 focus:ring-primary"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#141414] border border-[#262626] text-xs font-medium text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40"
                 id="directStatusSelect"
                 onChange={(e) => setDirectStatus(e.target.value as ResourceStatus)}
                 value={directStatus}
@@ -288,14 +284,11 @@ export function ResourceStatusPanel({
             </div>
 
             <div className="space-y-1">
-              <label
-                className="text-[11px] font-semibold text-on-surface"
-                htmlFor="directReasonInput"
-              >
+              <label className="text-[11px] font-medium text-[#A3A3A3]" htmlFor="directReasonInput">
                 Operational Reason
               </label>
               <input
-                className="w-full h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-1 focus:ring-primary placeholder:text-outline"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#141414] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
                 id="directReasonInput"
                 onChange={(e) => setDirectReason(e.target.value)}
                 placeholder="e.g. Returning from Yamuna floodplain sector"
@@ -306,28 +299,26 @@ export function ResourceStatusPanel({
           </div>
 
           {directError && (
-            <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300">
+            <div className="p-2.5 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171]">
               {directError}
             </div>
           )}
 
           {directSuccess && (
-            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300">
+            <div className="p-2.5 bg-[#4ADE80]/10 border border-[#4ADE80]/30 rounded-lg text-xs text-[#4ADE80]">
               {directSuccess}
             </div>
           )}
 
           <div className="flex justify-end">
             <button
-              className="px-3.5 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-lg bg-[#FAFAFA] text-[#0A0A0A] text-xs font-semibold hover:bg-[#E5E5E5] transition-colors disabled:opacity-40 flex items-center gap-1.5"
               disabled={isDirectSubmitting || !directResourceId.trim()}
               type="submit"
             >
               {isDirectSubmitting ? (
                 <>
-                  <span className="material-symbols-outlined animate-spin text-xs">
-                    progress_activity
-                  </span>
+                  <span className="w-3 h-3 border-2 border-[#0A0A0A]/30 border-t-[#0A0A0A] rounded-full animate-spin" />
                   <span>Updating...</span>
                 </>
               ) : (
@@ -339,73 +330,71 @@ export function ResourceStatusPanel({
       )}
 
       {isLoading && resources.length === 0 ? (
-        <div className="py-12 text-center text-on-surface-variant font-mono text-xs flex flex-col items-center justify-center gap-2">
-          <span className="material-symbols-outlined animate-spin text-lg text-primary">
-            progress_activity
-          </span>
+        <div className="py-10 text-center text-[#8A8A8A] font-geist-mono text-xs flex flex-col items-center justify-center gap-2">
+          <div className="w-5 h-5 border-2 border-[#262626] border-t-[#2DD4BF] rounded-full animate-spin" />
           <span>Loading authoritative rescue fleet roster...</span>
         </div>
       ) : resources.length === 0 ? (
-        <div className="py-12 text-center text-on-surface-variant font-mono text-xs border border-dashed border-outline-variant/30 rounded-xl">
+        <div className="py-10 text-center text-[#8A8A8A] font-geist-mono text-xs border border-dashed border-[#262626] rounded-xl">
           No rescue resources registered in database.
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-outline-variant/30 text-on-surface-variant font-mono text-[11px]">
-                <th className="pb-2.5 font-semibold">Asset ID & Name</th>
-                <th className="pb-2.5 font-semibold">Type</th>
-                <th className="pb-2.5 font-semibold">Capacity</th>
-                <th className="pb-2.5 font-semibold">Speed</th>
-                <th className="pb-2.5 font-semibold">Status</th>
-                <th className="pb-2.5 font-semibold text-right">Actions</th>
+              <tr className="border-b border-[#262626] text-[#8A8A8A] font-geist-mono text-[11px] uppercase tracking-wider">
+                <th className="pb-2.5 pr-3 font-medium">Asset ID & Name</th>
+                <th className="pb-2.5 px-3 font-medium">Type</th>
+                <th className="pb-2.5 px-3 font-medium">Capacity</th>
+                <th className="pb-2.5 px-3 font-medium">Speed</th>
+                <th className="pb-2.5 px-3 font-medium">Status</th>
+                <th className="pb-2.5 pl-3 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-outline-variant/15 font-mono text-xs">
+            <tbody className="divide-y divide-[#262626] font-geist-mono text-xs">
               {resources.map((res) => {
                 const simulated = isSimulatedResource(res);
                 return (
-                  <tr className="hover:bg-surface-container/50 transition-colors" key={res.id}>
-                    <td className="py-2.5 font-bold text-on-surface">
-                      <span className="block font-sans text-xs">{res.name || res.id}</span>
+                  <tr className="hover:bg-[#1C1C1C]/70 transition-colors" key={res.id}>
+                    <td className="py-3 pr-3">
+                      <span className="block font-geist font-medium text-xs text-[#FAFAFA]">
+                        {res.name || res.id}
+                      </span>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] text-on-surface-variant font-mono">
-                          {res.id}
-                        </span>
+                        <span className="text-[10px] text-[#8A8A8A] font-geist-mono">{res.id}</span>
                         {res.source === 'REAL' ? (
-                          <span className="text-[9px] font-mono px-1 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-600/40">
+                          <span className="text-[9px] font-geist-mono px-1.5 py-0.2 rounded bg-[#4ADE80]/10 text-[#4ADE80] border border-[#4ADE80]/30">
                             REAL
                           </span>
                         ) : res.source === 'SIMULATED' ? (
-                          <span className="text-[9px] font-mono px-1 rounded bg-amber-950/60 text-amber-400 border border-amber-600/40">
+                          <span className="text-[9px] font-geist-mono px-1.5 py-0.2 rounded bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30">
                             SIMULATED
                           </span>
                         ) : null}
                       </div>
                     </td>
-                    <td className="py-2.5 text-on-surface-variant">{res.type}</td>
-                    <td className="py-2.5 text-on-surface">{res.capacity} pax</td>
-                    <td className="py-2.5 text-on-surface">{res.speedKmH} km/h</td>
-                    <td className="py-2.5">{getStatusBadge(res.status)}</td>
-                    <td className="py-2.5 text-right font-sans">
+                    <td className="py-3 px-3 text-[#A3A3A3]">{res.type}</td>
+                    <td className="py-3 px-3 text-[#FAFAFA] tabular-nums">{res.capacity} pax</td>
+                    <td className="py-3 px-3 text-[#FAFAFA] tabular-nums">{res.speedKmH} km/h</td>
+                    <td className="py-3 px-3">{getStatusBadge(res.status)}</td>
+                    <td className="py-3 pl-3 text-right font-geist">
                       {simulated ? (
                         <span
-                          className="text-[10px] font-mono text-on-surface-variant/70 italic px-2 py-0.5 rounded bg-surface-container"
+                          className="text-[10px] font-geist-mono text-[#8A8A8A] px-2 py-1 rounded bg-[#1C1C1C] border border-[#262626]"
                           title="Simulated resource — status cannot be updated in database"
                         >
                           Read-only (Simulated)
                         </span>
                       ) : canManageStatus ? (
                         <button
-                          className="px-2.5 py-1 rounded border border-outline-variant hover:bg-surface-variant font-semibold text-[11px] text-primary transition-colors"
+                          className="px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] hover:bg-[#232323] font-medium text-[11px] text-[#FAFAFA] transition-colors"
                           onClick={() => handleOpenDialog(res)}
                           type="button"
                         >
                           Update
                         </button>
                       ) : (
-                        <span className="text-[10px] text-on-surface-variant/60 italic">
+                        <span className="text-[10px] text-[#8A8A8A] font-geist-mono">
                           Read-only
                         </span>
                       )}
@@ -423,39 +412,39 @@ export function ResourceStatusPanel({
         <div
           aria-labelledby="status-dialog-title"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 backdrop-blur-xs"
           role="dialog"
         >
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-outline-variant/20 pb-3">
-              <h4 className="font-bold text-base text-on-surface" id="status-dialog-title">
+          <div className="bg-[#141414] border border-[#262626] rounded-xl w-full max-w-md p-6 shadow-2xl space-y-4 text-[#FAFAFA]">
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+              <h4 className="font-semibold text-sm text-[#FAFAFA]" id="status-dialog-title">
                 Modify Resource Status
               </h4>
               <button
-                className="p-1 rounded text-on-surface-variant hover:text-on-surface"
+                aria-label="Close modal"
+                className="p-1.5 rounded-md text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C]"
                 onClick={() => setSelectedResource(null)}
                 type="button"
               >
-                <span className="material-symbols-outlined text-[18px]">close</span>
+                <IconClose className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-on-surface-variant">
+            <p className="text-xs text-[#A3A3A3] leading-relaxed">
               Update availability state for{' '}
-              <strong className="text-on-surface">
+              <strong className="text-[#FAFAFA]">
                 {selectedResource.name} ({selectedResource.id})
               </strong>
-              . Consequential changes automatically trigger an operational event and scope
-              evaluation.
+              . Status changes automatically record an operational event and scope evaluation.
             </p>
 
             <form className="space-y-4" onSubmit={handleStatusUpdate}>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-on-surface" htmlFor="statusSelect">
+                <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="statusSelect">
                   New Operational Status
                 </label>
                 <select
-                  className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-sm font-semibold text-on-surface focus:ring-2 focus:ring-primary"
+                  className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-medium text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40"
                   id="statusSelect"
                   onChange={(e) => setTargetStatus(e.target.value as ResourceStatus)}
                   value={targetStatus}
@@ -467,11 +456,11 @@ export function ResourceStatusPanel({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-on-surface" htmlFor="reasonInput">
+                <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="reasonInput">
                   Operational Reason (Logged in Audit Trail)
                 </label>
                 <input
-                  className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-2 focus:ring-primary placeholder:text-outline"
+                  className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
                   id="reasonInput"
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="e.g. Engine impeller obstruction cleared"
@@ -481,35 +470,33 @@ export function ResourceStatusPanel({
               </div>
 
               {mutationError && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-800 dark:text-rose-300">
+                <div className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171]">
                   {mutationError}
                 </div>
               )}
 
               {mutationSuccess && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-800 dark:text-emerald-300">
+                <div className="p-3 bg-[#4ADE80]/10 border border-[#4ADE80]/30 rounded-lg text-xs text-[#4ADE80]">
                   {mutationSuccess}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/20">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
-                  className="px-4 py-2 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-variant transition-colors"
+                  className="px-3.5 py-2 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-medium text-[#A3A3A3] hover:text-[#FAFAFA] transition-colors"
                   onClick={() => setSelectedResource(null)}
                   type="button"
                 >
                   Cancel
                 </button>
                 <button
-                  className="px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-[#FAFAFA] text-[#0A0A0A] text-xs font-semibold hover:bg-[#E5E5E5] transition-colors disabled:opacity-40 flex items-center gap-1.5"
                   disabled={isSubmitting || targetStatus === selectedResource.status}
                   type="submit"
                 >
                   {isSubmitting ? (
                     <>
-                      <span className="material-symbols-outlined animate-spin text-sm">
-                        progress_activity
-                      </span>
+                      <span className="w-3.5 h-3.5 border-2 border-[#0A0A0A]/30 border-t-[#0A0A0A] rounded-full animate-spin" />
                       <span>Saving...</span>
                     </>
                   ) : (
