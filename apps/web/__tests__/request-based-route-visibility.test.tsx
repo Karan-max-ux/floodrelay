@@ -285,7 +285,7 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
   });
 
   // 3. Step 1: Selecting Request 1 alone does NOT display all associated routes automatically
-  it('Requirement 3 (Step 1): Selecting Request 1 alone displays 0 routes and prompts to select a rescue resource', () => {
+  it('Requirement 3 (Step 1): Selecting Request 1 alone displays 0 routes and prompts to plan assignment', () => {
     capturedPolylines.length = 0;
 
     // Render with Request 1 selected but NO resource selected yet (Step 1)
@@ -309,7 +309,7 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     // Step 1: Exactly 0 polylines rendered automatically
     expect(capturedPolylines).toHaveLength(0);
 
-    // Inspector Drawer displays prompt: "Select a rescue resource to view its route."
+    // Inspector Drawer displays prompt: "No route assigned to this request yet. Click Plan Assignment below to calculate rescue mission."
     const drawerHtml = renderToString(
       React.createElement(MapInspectorDrawer, {
         selectedEntity: { type: 'incident', item: req1 },
@@ -318,8 +318,10 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
         assignedRoute: null,
       }),
     );
-    expect(drawerHtml).toContain('select-resource-notice');
-    expect(drawerHtml).toContain('Select a rescue resource to view its route.');
+    expect(drawerHtml).toContain('no-route-assigned-prompt');
+    expect(drawerHtml).toContain(
+      'No route assigned to this request yet. Click Plan Assignment below to calculate rescue mission.',
+    );
   });
 
   // 4. Step 2: Selecting an individual resource displays ONLY that request-to-resource route
@@ -698,5 +700,294 @@ describe('FloodRelay — Request-Based Route Visibility on Operator Live Map', (
     renderToString(React.createElement(TestSelectionHarness, { requestedId: 'req-02-ito' }));
     expect(capturedState!.selectedEntity?.type).toBe('incident');
     expect((capturedState!.selectedEntity?.item as RescueRequest).id).toBe('req-02-ito');
+  });
+
+  // Dedicated test suite covering the 6 core requirements from Plan Assignment workflow
+  describe('Plan Assignment → Automatic Rescue Route Display Workflow', () => {
+    it('1. Selecting request alone displays no route initially and prompts to Plan Assignment', () => {
+      capturedPolylines.length = 0;
+
+      // Select req1 without any planned resource
+      renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: assignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: null,
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      // No route rendered
+      expect(capturedPolylines).toHaveLength(0);
+
+      // Drawer renders single Plan Assignment button and clear unassigned prompt
+      const drawerHtml = renderToString(
+        React.createElement(MapInspectorDrawer, {
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: null,
+          onClose: () => {},
+          assignedRoute: null,
+          onPlanAssignment: () => {},
+          isPlanningAssignment: false,
+        }),
+      );
+
+      expect(drawerHtml).toContain('no-route-assigned-prompt');
+      expect(drawerHtml).toContain(
+        'No route assigned to this request yet. Click Plan Assignment below to calculate rescue mission.',
+      );
+      expect(drawerHtml).toContain('Plan Assignment');
+      expect(drawerHtml).not.toContain('Re-plan Assignment');
+      expect(drawerHtml).not.toContain('Active Route Assigned');
+    });
+
+    it('2. Clicking Plan Assignment auto-selects proposed resource and auto-displays route', () => {
+      capturedPolylines.length = 0;
+
+      // When planner resolves req1 to res_truck_ncr_1, selectedResourceId is set to 'res_truck_ncr_1'
+      const matchedRoute = assignment.routes![0];
+      const html = renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: assignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: matchedRoute.resourceId,
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      // Automatically displays route
+      expect(capturedPolylines).toHaveLength(1);
+      expect(capturedPolylines[0]?.positions).toEqual(matchedRoute.geometry?.coordinates);
+      expect(html).toContain('res_truck_ncr_1');
+
+      // Drawer displays active route telemetry and "Re-plan Assignment"
+      const drawerHtml = renderToString(
+        React.createElement(MapInspectorDrawer, {
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: matchedRoute.resourceId,
+          onClose: () => {},
+          assignedRoute: matchedRoute,
+          assignedResourceName: 'Delhi Rescue Truck 1',
+          assignedResourceType: 'HIGH_WATER_VEHICLE',
+          routeMetrics: {
+            distanceKm: 4.8,
+            durationMinutes: 12,
+            pickupsCount: 1,
+            dropoffsCount: 1,
+            stopsCount: 2,
+            vertexCount: 4,
+            isRoadRouted: true,
+            source: 'OSRM',
+          },
+          onPlanAssignment: () => {},
+          isPlanningAssignment: false,
+        }),
+      );
+
+      expect(drawerHtml).toContain('active-route-card');
+      expect(drawerHtml).toContain('Active Route Assigned');
+      expect(drawerHtml).toContain('Delhi Rescue Truck 1');
+      expect(drawerHtml).toContain('4.80 km');
+      expect(drawerHtml).toContain('Re-plan Assignment');
+    });
+
+    it('3. Only one route is displayed on the map even when assignment has multiple routes', () => {
+      capturedPolylines.length = 0;
+
+      // Assignment has 2 routes (res_truck_ncr_1 for req1 and res-boat-01 for req2)
+      expect(assignment.routes).toHaveLength(2);
+
+      renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: assignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: 'res_truck_ncr_1',
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      // EXACTLY 1 route rendered
+      expect(capturedPolylines).toHaveLength(1);
+      expect(capturedPolylines[0]?.positions).toEqual(assignment.routes![0].geometry?.coordinates);
+    });
+
+    it('4. Changing request clears route and resets state until Plan Assignment is clicked', () => {
+      capturedPolylines.length = 0;
+
+      // User selects req2. Even though assignment has a route for req2, req2 has not been planned in this session
+      // So selectedResourceId is null
+      renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: assignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: req2 },
+          selectedResourceId: null,
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      // Route cleared immediately
+      expect(capturedPolylines).toHaveLength(0);
+
+      // Drawer resets to initial unassigned state for req2
+      const drawerHtml = renderToString(
+        React.createElement(MapInspectorDrawer, {
+          selectedEntity: { type: 'incident', item: req2 },
+          selectedResourceId: null,
+          onClose: () => {},
+          assignedRoute: null,
+          onPlanAssignment: () => {},
+          isPlanningAssignment: false,
+        }),
+      );
+
+      expect(drawerHtml).toContain('no-route-assigned-prompt');
+      expect(drawerHtml).toContain('Plan Assignment');
+      expect(drawerHtml).not.toContain('active-route-card');
+    });
+
+    it('5. Re-planning updates the route when assignment parameters change', () => {
+      capturedPolylines.length = 0;
+
+      const updatedAssignment: AssignmentRecord = {
+        ...assignment,
+        routes: [
+          {
+            ...assignment.routes![0],
+            geometry: {
+              source: 'OSRM',
+              distanceKm: 6.2,
+              durationMinutes: 15,
+              coordinates: [
+                [28.66, 77.22],
+                [28.67, 77.23],
+                [28.675, 77.235],
+                [28.68, 77.24],
+              ],
+            },
+          },
+        ],
+      };
+
+      renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: updatedAssignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: 'res_truck_ncr_1',
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      expect(capturedPolylines).toHaveLength(1);
+      expect(capturedPolylines[0]?.positions).toEqual(
+        updatedAssignment.routes![0].geometry?.coordinates,
+      );
+    });
+
+    it('6. Unserved or ineligible request shows clear explanation without phantom routes', () => {
+      capturedPolylines.length = 0;
+
+      // Leaflet render with unassigned request (no resource assigned)
+      renderToString(
+        React.createElement(LeafletMapCanvas, {
+          requests: [req1, req2, reqUnassigned],
+          stagedFleet: STAGED_SECTOR_FLEET,
+          stagedShelters: STAGED_SECTOR_SHELTERS,
+          selectedAssignment: assignment,
+          layers: defaultLayers,
+          urgencyFilter: 'ALL',
+          selectedEntity: { type: 'incident', item: reqUnassigned },
+          selectedResourceId: null,
+          onSelectEntity: () => {},
+          tileTheme: 'standard',
+          routeMode: 'ROAD',
+        }),
+      );
+
+      // No phantom route
+      expect(capturedPolylines).toHaveLength(0);
+
+      // Drawer renders explanation banner with reason
+      const drawerHtml = renderToString(
+        React.createElement(MapInspectorDrawer, {
+          selectedEntity: { type: 'incident', item: reqUnassigned },
+          selectedResourceId: null,
+          onClose: () => {},
+          assignedRoute: null,
+          planningError: {
+            reason: 'CAPACITY_EXCEEDED',
+          },
+          onPlanAssignment: () => {},
+          isPlanningAssignment: false,
+        }),
+      );
+
+      expect(drawerHtml).toContain('planning-error-notice');
+      expect(drawerHtml).toContain('Resource Assignment Unavailable');
+      expect(drawerHtml).toContain(
+        'Passenger party exceeds the available headroom of all candidate vehicles in the sector.',
+      );
+      expect(drawerHtml).toContain('Constraint:');
+      expect(drawerHtml).toContain('CAPACITY_EXCEEDED');
+      expect(drawerHtml).toContain('Plan Assignment');
+    });
+
+    it('7. Single Plan Assignment action button exists without duplicates', () => {
+      const drawerHtml = renderToString(
+        React.createElement(MapInspectorDrawer, {
+          selectedEntity: { type: 'incident', item: req1 },
+          selectedResourceId: null,
+          onClose: () => {},
+          assignedRoute: null,
+          onPlanAssignment: () => {},
+          isPlanningAssignment: false,
+        }),
+      );
+
+      // Exactly 1 <button> element with "Plan Assignment"
+      const buttonMatches = drawerHtml.match(
+        /<button[^>]*>[\s\S]*?Plan Assignment[\s\S]*?<\/button>/g,
+      );
+      expect(buttonMatches).not.toBeNull();
+      expect(buttonMatches!.length).toBe(1);
+
+      // Confirms NO duplicate <a ...> Plan Assignment link exists
+      const linkMatches = drawerHtml.match(/<a[^>]*>[\s\S]*?Plan Assignment[\s\S]*?<\/a>/g);
+      expect(linkMatches).toBeNull();
+    });
   });
 });

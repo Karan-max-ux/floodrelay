@@ -662,16 +662,8 @@ export default function LeafletMapCanvas({
                 icon={getCraftIcon(craft.name, isSelected, craft.type)}
                 eventHandlers={{
                   click: () => {
-                    if (selectedEntity?.type === 'incident') {
-                      if (selectedResourceId === craft.id) {
-                        onSelectResource?.(null);
-                      } else {
-                        onSelectResource?.(craft.id);
-                      }
-                    } else {
-                      onSelectEntity(isSelected ? null : { type: 'craft', item: craft });
-                      onSelectResource?.(null);
-                    }
+                    onSelectEntity(isCraftSelectedAsEntity ? null : { type: 'craft', item: craft });
+                    onSelectResource?.(null);
                   },
                 }}
               >
@@ -705,16 +697,10 @@ export default function LeafletMapCanvas({
                 icon={getShelterIcon(shelter.name, isSelected)}
                 eventHandlers={{
                   click: () => {
-                    if (selectedEntity?.type === 'incident') {
-                      if (selectedResourceId === shelter.id) {
-                        onSelectResource?.(null);
-                      } else {
-                        onSelectResource?.(shelter.id);
-                      }
-                    } else {
-                      onSelectEntity(isSelected ? null : { type: 'shelter', item: shelter });
-                      onSelectResource?.(null);
-                    }
+                    onSelectEntity(
+                      isShelterSelectedAsEntity ? null : { type: 'shelter', item: shelter },
+                    );
+                    onSelectResource?.(null);
                   },
                 }}
               >

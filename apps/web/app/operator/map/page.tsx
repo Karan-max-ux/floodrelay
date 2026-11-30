@@ -177,70 +177,22 @@ function OperatorMapContent() {
   const { selectedEntity, setSelectedEntity, selectedResourceId, setSelectedResourceId } =
     useMapSelection({ requests, requestedId });
 
-  // Auto-associate assignment when an incident request is selected
+  // Planning error status and planned route state for the selected request
+  const [planningError, setPlanningError] = useState<{
+    requestId: string;
+    reason: string;
+    message?: string;
+  } | null>(null);
+  const [hasPlannedRoute, setHasPlannedRoute] = useState<boolean>(false);
+
+  // Clear active route and planning error whenever selected entity changes
   useEffect(() => {
-    if (!selectedEntity || selectedEntity.type !== 'incident') return;
-    const reqId = selectedEntity.item.id;
-
-    const servesReq = (r: { servedRequestIds?: string[]; stops?: Array<{ targetId?: string }> }) =>
-      Boolean(
-        (r.servedRequestIds && r.servedRequestIds.includes(reqId)) ||
-        (r.stops && r.stops.some((s) => s.targetId === reqId)),
-      );
-
-    const isRoadVehicle = (resId?: string) => {
-      if (!resId) return false;
-      const type = (resourceTypeMap.get(resId) || '').toUpperCase();
-      return (
-        type === 'HIGH_WATER_VEHICLE' ||
-        type === 'AMBULANCE' ||
-        type === 'TRUCK' ||
-        resId === 'res_truck_ncr_1'
-      );
-    };
-
-    const currentRoute = selectedAssignmentDetail?.routes?.find(servesReq);
-    const currentServes = Boolean(currentRoute);
-    const currentIsRoad = currentRoute ? isRoadVehicle(currentRoute.resourceId) : false;
-
-    // If current detail already serves reqId, and in ROAD mode current is road vehicle, keep it
-    if (currentServes && (routeMode !== 'ROAD' || currentIsRoad)) return;
-
-    let isCancelled = false;
-    const findAssignmentForRequest = async () => {
-      for (const a of assignments) {
-        if (a.id === selectedAssignmentId && currentServes) continue;
-        try {
-          const detail = await apiClient.getAssignment(a.id);
-          if (isCancelled) return;
-          const matchingRoute = detail.routes?.find(servesReq);
-          if (matchingRoute) {
-            const candidateIsRoad = isRoadVehicle(matchingRoute.resourceId);
-            // In ROAD mode, if looking for road vehicle and candidate is not road, continue searching unless no road exists
-            if (routeMode === 'ROAD' && !candidateIsRoad && currentServes) {
-              continue;
-            }
-            setSelectedAssignmentId(a.id);
-            setSelectedAssignmentDetail(detail);
-            return;
-          }
-        } catch {
-          // ignore lookup errors
-        }
-      }
-    };
-
-    findAssignmentForRequest();
-    return () => {
-      isCancelled = true;
-    };
+    setSelectedResourceId(null);
+    setHasPlannedRoute(false);
+    setPlanningError(null);
   }, [
-    selectedEntity,
-    assignments,
-    selectedAssignmentId,
-    selectedAssignmentDetail,
-    routeMode,
-    resourceTypeMap,
+    selectedEntity?.item && 'id' in selectedEntity.item ? selectedEntity.item.id : null,
+    setSelectedResourceId,
   ]);
 
   // Switch to road mode and retry fetching geometry
@@ -256,25 +208,65 @@ function OperatorMapContent() {
     }
   }, [selectedAssignmentId]);
 
-  // Propose an assignment from the map for unassigned incidents
+  // Propose an assignment from the map for the selected incident and auto-display its route
   const handlePlanAssignment = useCallback(async () => {
+    if (!selectedEntity || selectedEntity.type !== 'incident') return;
+    const currentReqId = selectedEntity.item.id;
     setIsPlanningAssignment(true);
+    setPlanningError(null);
+
     try {
       const proposed = await apiClient.proposeAssignment({
         algorithm: 'cluster-allocation',
         includeUnverified: true,
       });
       await refreshAssignments();
+
       if (proposed?.id) {
         setSelectedAssignmentId(proposed.id);
         setSelectedAssignmentDetail(proposed);
+
+        const servesReq = (r: {
+          servedRequestIds?: string[];
+          stops?: Array<{ targetId?: string }>;
+        }) =>
+          Boolean(
+            (r.servedRequestIds && r.servedRequestIds.includes(currentReqId)) ||
+            (r.stops && r.stops.some((s) => s.targetId === currentReqId)),
+          );
+
+        const matchingRoute = proposed.routes?.find(servesReq);
+
+        if (matchingRoute) {
+          setSelectedResourceId(matchingRoute.resourceId);
+          setHasPlannedRoute(true);
+          setPlanningError(null);
+        } else {
+          setSelectedResourceId(null);
+          setHasPlannedRoute(false);
+          const unservedItem = proposed.unserved?.find((u) => u.requestId === currentReqId);
+          setPlanningError({
+            requestId: currentReqId,
+            reason: unservedItem?.reason || 'NO_RESOURCE_AVAILABLE',
+            message:
+              unservedItem?.details ||
+              'No suitable rescue resource could be assigned under current operational constraints.',
+          });
+        }
       }
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to plan assignment:', err);
+      setSelectedResourceId(null);
+      setHasPlannedRoute(false);
+      setPlanningError({
+        requestId: currentReqId,
+        reason: 'SOLVER_REQUEST_FAILED',
+        message: err instanceof Error ? err.message : 'Assignment planning request failed.',
+      });
     } finally {
       setIsPlanningAssignment(false);
     }
-  }, [refreshAssignments]);
+  }, [selectedEntity, refreshAssignments, setSelectedResourceId]);
 
   // Aggregate live status
   const liveStatus: LivePollingStatus =
@@ -1645,6 +1637,15 @@ function OperatorMapContent() {
             routeMode={routeMode}
             onPlanAssignment={handlePlanAssignment}
             isPlanningAssignment={isPlanningAssignment}
+            planningError={
+              planningError &&
+              selectedEntity?.item &&
+              'id' in selectedEntity.item &&
+              planningError.requestId === selectedEntity.item.id
+                ? planningError
+                : null
+            }
+            hasPlannedRoute={hasPlannedRoute}
           />
         </aside>
       </div>

@@ -809,3 +809,28 @@ export function findRouteForRequestAndResource(
 
   return null;
 }
+
+/**
+ * Returns a human-friendly operator explanation for solver unserved reason codes.
+ */
+export function formatUnservedReason(reason?: string, message?: string): string {
+  if (message && message.trim().length > 0) return message;
+  switch (reason) {
+    case 'CAPACITY_EXCEEDED':
+      return 'Passenger party exceeds the available headroom of all candidate vehicles in the sector.';
+    case 'NO_REACHABLE_RESOURCE':
+      return 'No operational vehicle can safely navigate past flooded road barriers to reach this location.';
+    case 'NO_RESOURCE_AVAILABLE':
+    case 'UNSERVED_NO_RESOURCE':
+      return 'All compatible fleet assets in this sector are currently committed to other rescue missions.';
+    case 'OUTSIDE_SERVICE_AREA':
+      return 'Incident coordinates are outside the authorized emergency operations boundary.';
+    case 'TIME_WINDOW_EXCEEDED':
+      return 'Estimated mission transit duration exceeds maximum safe operating window.';
+    default:
+      return (
+        reason ||
+        'No suitable rescue resource could be assigned under current operational constraints.'
+      );
+  }
+}
