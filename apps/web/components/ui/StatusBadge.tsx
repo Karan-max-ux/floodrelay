@@ -9,6 +9,8 @@ export type BadgeStatus =
   | 'PROPOSED'
   | 'COMMITTED'
   | 'AVAILABLE'
+  | 'BUSY'
+  | 'OFFLINE'
   | 'VERIFIED'
   | 'UNVERIFIED';
 
@@ -21,36 +23,33 @@ interface StatusBadgeProps {
 export function StatusBadge({ status, className = '', showDot = true }: StatusBadgeProps) {
   const norm = status.toUpperCase();
 
-  let colorClasses = 'bg-surface-container text-on-surface-variant border-outline-variant';
-  let dotColor = 'bg-outline';
+  let colorClasses = 'bg-[#1C1C1C] text-[#A3A3A3] border-[#333333]';
+  let dotColor = 'bg-[#8A8A8A]';
 
-  if (norm === 'PENDING' || norm === 'UNVERIFIED') {
-    colorClasses = 'bg-amber-50 text-amber-900 border-amber-300';
-    dotColor = 'bg-amber-600';
-  } else if (norm === 'ASSIGNED' || norm === 'PROPOSED') {
-    colorClasses = 'bg-primary-fixed/30 text-primary border-primary/30';
-    dotColor = 'bg-primary';
+  if (norm === 'PENDING' || norm === 'UNVERIFIED' || norm === 'PROPOSED' || norm === 'BUSY') {
+    colorClasses = 'bg-[#FBBF24]/10 text-[#FBBF24] border-[#FBBF24]/30';
+    dotColor = 'bg-[#FBBF24]';
+  } else if (norm === 'ASSIGNED' || norm === 'IN_TRANSIT') {
+    colorClasses = 'bg-[#38BDF8]/10 text-[#38BDF8] border-[#38BDF8]/30';
+    dotColor = norm === 'IN_TRANSIT' ? 'bg-[#38BDF8] animate-pulse' : 'bg-[#38BDF8]';
   } else if (
     norm === 'COMMITTED' ||
     norm === 'VERIFIED' ||
     norm === 'RESCUED' ||
     norm === 'AVAILABLE'
   ) {
-    colorClasses = 'bg-emerald-50 text-emerald-900 border-emerald-300';
-    dotColor = 'bg-emerald-600';
-  } else if (norm === 'IN_TRANSIT') {
-    colorClasses = 'bg-blue-50 text-blue-900 border-blue-300';
-    dotColor = 'bg-blue-600 animate-pulse';
-  } else if (norm === 'CANCELLED') {
-    colorClasses = 'bg-red-50 text-red-900 border-red-300';
-    dotColor = 'bg-red-600';
+    colorClasses = 'bg-[#2DD4BF]/10 text-[#2DD4BF] border-[#2DD4BF]/30';
+    dotColor = 'bg-[#4ADE80]';
+  } else if (norm === 'CANCELLED' || norm === 'OFFLINE') {
+    colorClasses = 'bg-[#F87171]/10 text-[#F87171] border-[#F87171]/30';
+    dotColor = 'bg-[#F87171]';
   }
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${colorClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-geist-mono font-medium uppercase tracking-wider border ${colorClasses} ${className}`}
     >
-      {showDot && <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />}
+      {showDot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />}
       <span>{status}</span>
     </span>
   );

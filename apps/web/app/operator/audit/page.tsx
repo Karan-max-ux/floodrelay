@@ -1,45 +1,62 @@
 'use client';
 
+import React, { useState, useEffect, useCallback } from 'react';
 import { formatRegionDate, formatRegionTime } from '@/lib/region';
-import React, { useState, useMemo } from 'react';
-import { useLiveAuditEvents } from '@/hooks/useLiveAuditEvents';
-import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
-import { LiveStatusIndicator } from '@/components/operator/LiveStatusIndicator';
+import { apiClient } from '@/lib/api/client';
 import type { AuditEventRecord, ListAuditEventsFilter } from '@/lib/api/types';
+import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import {
+  IconAudit,
+  IconCheck,
+  IconClose,
+  IconInfo,
+  IconLock,
+  IconPlus,
+  IconRefresh,
+  IconSearch,
+  IconUser,
+} from '@/components/operator/OperatorIcons';
 
-export default function OperatorAuditPage() {
+export default function AuditHistoryPage() {
   const { operator } = useOperatorAuth();
   const isOperatorRole = operator?.role === 'OPERATOR';
 
-  // Filters state
+  const [auditEvents, setAuditEvents] = useState<AuditEventRecord[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedAudit, setSelectedAudit] = useState<AuditEventRecord | null>(null);
+
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>('');
   const [eventTypeFilter, setEventTypeFilter] = useState<string>('');
   const [actorFilter, setActorFilter] = useState<string>('');
   const [entityIdSearch, setEntityIdSearch] = useState<string>('');
 
-  // Selected event for detail modal
-  const [selectedAudit, setSelectedAudit] = useState<AuditEventRecord | null>(null);
+  const fetchAudit = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
 
-  // Memoized query filter
-  const queryFilters: ListAuditEventsFilter = useMemo(() => {
-    const f: ListAuditEventsFilter = { limit: 100 };
-    if (entityTypeFilter) f.entityType = entityTypeFilter;
-    if (eventTypeFilter.trim()) f.eventType = eventTypeFilter.trim();
-    if (actorFilter.trim()) f.actor = actorFilter.trim();
-    if (entityIdSearch.trim()) f.entityId = entityIdSearch.trim();
-    return f;
+      const filter: ListAuditEventsFilter = {
+        limit: 100,
+        offset: 0,
+      };
+      if (entityTypeFilter) filter.entityType = entityTypeFilter;
+      if (eventTypeFilter.trim()) filter.eventType = eventTypeFilter.trim();
+      if (actorFilter.trim()) filter.actor = actorFilter.trim();
+      if (entityIdSearch.trim()) filter.entityId = entityIdSearch.trim();
+
+      const data = await apiClient.listAuditEvents(filter);
+      setAuditEvents(data || []);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to load audit log history.');
+    } finally {
+      setIsLoading(false);
+    }
   }, [entityTypeFilter, eventTypeFilter, actorFilter, entityIdSearch]);
 
-  const {
-    data: auditEvents = [],
-    status: liveStatus,
-    lastUpdated,
-    isRefreshing,
-    refresh,
-  } = useLiveAuditEvents({
-    filters: queryFilters,
-    intervalMs: 20000,
-  });
+  useEffect(() => {
+    fetchAudit();
+  }, [fetchAudit]);
 
   const resetFilters = () => {
     setEntityTypeFilter('');
@@ -48,128 +65,144 @@ export default function OperatorAuditPage() {
     setEntityIdSearch('');
   };
 
-  const hasActiveFilters =
-    Boolean(entityTypeFilter) ||
-    Boolean(eventTypeFilter.trim()) ||
-    Boolean(actorFilter.trim()) ||
-    Boolean(entityIdSearch.trim());
+  const hasActiveFilters = Boolean(
+    entityTypeFilter || eventTypeFilter || actorFilter || entityIdSearch,
+  );
 
   const getEventBadge = (eventType?: string) => {
-    const type = eventType || 'UNKNOWN';
-    if (type.includes('COMMIT') || type.includes('CREATE')) {
+    const type = (eventType || '').toUpperCase();
+    if (type.includes('COMMITTED') || type.includes('CREATED') || type.includes('VERIFIED')) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-500/50">
-          <span className="material-symbols-outlined text-[12px]">add_circle</span>
-          {type}
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#4ADE80]/10 text-[#4ADE80] border border-[#4ADE80]/30">
+          <IconPlus className="w-3 h-3" />
+          {eventType}
         </span>
       );
     }
-    if (type.includes('BLOCKED') || type.includes('CANCEL') || type.includes('OFFLINE')) {
+    if (type.includes('OFFLINE') || type.includes('BLOCKED') || type.includes('CANCELLED')) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950/60 text-rose-300 border border-rose-500/50">
-          <span className="material-symbols-outlined text-[12px]">warning</span>
-          {type}
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30">
+          <IconInfo className="w-3 h-3" />
+          {eventType}
         </span>
       );
     }
-    if (type.includes('REOPEN') || type.includes('AVAILABLE') || type.includes('UPDATE')) {
+    if (type.includes('REPAIR') || type.includes('STATUS') || type.includes('MODIFIED')) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-950/60 text-sky-300 border border-sky-500/50">
-          <span className="material-symbols-outlined text-[12px]">sync</span>
-          {type}
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-semibold bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30">
+          <IconCheck className="w-3 h-3" />
+          {eventType}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-surface-container text-on-surface-variant border border-outline-variant/40">
-        <span className="material-symbols-outlined text-[12px]">info</span>
-        {type}
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-geist-mono font-medium bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333]">
+        <IconInfo className="w-3 h-3" />
+        {eventType}
       </span>
     );
   };
 
   return (
-    <div className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-in fade-in duration-300">
-      {/* 1. Header & Live Indicator */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="material-symbols-outlined text-primary text-xl">history_edu</span>
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-primary">
-              Immutable Governance Log
-            </span>
-          </div>
-          <h1 className="text-2xl font-black text-on-surface tracking-tight">
-            Operational Audit History
-          </h1>
-          <p className="text-xs text-on-surface-variant">
-            Full compliance trail of operator dispatches, route commitments, road closures, and
-            fleet state mutations
+          <h2 className="text-base sm:text-lg font-semibold text-[#FAFAFA] flex items-center gap-2 tracking-tight">
+            <IconAudit className="w-4 h-4 text-[#2DD4BF]" />
+            <span>Operational Audit History</span>
+          </h2>
+          <p className="text-xs text-[#8A8A8A] mt-0.5">
+            Immutable chronological log of dispatch mutations, resource allocations, and system
+            lifecycle events.
           </p>
         </div>
 
-        <LiveStatusIndicator
-          status={liveStatus}
-          lastUpdated={lastUpdated}
-          onRefresh={refresh}
-          isRefreshing={isRefreshing}
-        />
+        <button
+          onClick={fetchAudit}
+          disabled={isLoading}
+          className="h-8 px-3 rounded-md bg-[#1C1C1C] border border-[#262626] hover:bg-[#232323] text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+          type="button"
+        >
+          <IconRefresh
+            className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#2DD4BF]' : ''}`}
+          />
+          <span>Refresh Audit Log</span>
+        </button>
       </div>
 
-      {/* 2. Role-Based Redaction Notice for OPERATOR */}
+      {/* Role-Based Redaction Notice (OPERATOR only) */}
       {isOperatorRole && (
-        <div className="bg-amber-950/30 border border-amber-600/40 rounded-xl p-3.5 text-xs text-amber-200 flex items-start gap-3">
-          <span className="material-symbols-outlined text-amber-400 text-lg shrink-0 mt-0.5">
-            lock_clock
-          </span>
+        <div className="bg-[#FBBF24]/10 border border-[#FBBF24]/30 rounded-xl p-3.5 text-xs flex items-start gap-3">
+          <IconLock className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-bold text-amber-300">
+            <div className="font-semibold text-[#FBBF24]">
               Security Policy Notice: Operator Role Redaction Active
             </div>
-            <p className="text-amber-200/90 leading-relaxed">
+            <p className="text-[#A3A3A3] leading-relaxed">
               As an operator with standard credentials, sensitive network metadata (
-              <code className="bg-amber-900/50 px-1 py-0.5 rounded font-mono">clientIp</code>,{' '}
-              <code className="bg-amber-900/50 px-1 py-0.5 rounded font-mono">
+              <code className="bg-[#1C1C1C] text-[#FAFAFA] px-1 py-0.5 rounded font-geist-mono border border-[#262626]">
+                clientIp
+              </code>
+              ,{' '}
+              <code className="bg-[#1C1C1C] text-[#FAFAFA] px-1 py-0.5 rounded font-geist-mono border border-[#262626]">
                 idempotencyRequestHash
               </code>
               , and{' '}
-              <code className="bg-amber-900/50 px-1 py-0.5 rounded font-mono">idempotencyKey</code>)
-              is automatically redacted from the audit stream. Unmasked security logs are accessible
-              exclusively to Dispatchers and System Administrators.
+              <code className="bg-[#1C1C1C] text-[#FAFAFA] px-1 py-0.5 rounded font-geist-mono border border-[#262626]">
+                idempotencyKey
+              </code>
+              ) is automatically redacted from the audit stream. Unmasked security logs are
+              accessible exclusively to Dispatchers and System Administrators.
             </p>
           </div>
         </div>
       )}
 
-      {/* 3. Filter Workspace */}
-      <div className="bg-surface-container rounded-xl border border-outline-variant/30 p-4 space-y-3">
+      {/* Error State */}
+      {error && (
+        <div className="p-4 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-[#F87171] text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <IconInfo className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            onClick={fetchAudit}
+            className="px-3 py-1 rounded bg-[#F87171] text-[#0A0A0A] font-semibold"
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Filter Workspace */}
+      <div className="bg-[#141414] rounded-xl border border-[#262626] p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-sm text-primary">filter_list</span>
-            <span>Filter Audit Records</span>
+          <span className="text-[11px] font-geist-mono font-semibold text-[#A3A3A3] uppercase tracking-wider">
+            Filter Audit Records
           </span>
           {hasActiveFilters && (
             <button
               onClick={resetFilters}
-              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+              className="text-xs font-medium text-[#2DD4BF] hover:underline flex items-center gap-1"
               type="button"
             >
-              <span className="material-symbols-outlined text-sm">filter_alt_off</span>
+              <IconClose className="w-3.5 h-3.5" />
               <span>Reset Filters</span>
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Entity Type Filter */}
           <div>
-            <label className="text-[10px] font-mono uppercase text-on-surface-variant block mb-1">
+            <label className="text-[10px] font-geist-mono uppercase text-[#8A8A8A] block mb-1">
               Entity Type
             </label>
             <select
               value={entityTypeFilter}
               onChange={(e) => setEntityTypeFilter(e.target.value)}
-              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-9 bg-[#1C1C1C] border border-[#262626] rounded-lg px-2.5 text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40"
             >
               <option value="">All Entity Types</option>
               <option value="REQUEST">REQUEST</option>
@@ -179,9 +212,8 @@ export default function OperatorAuditPage() {
             </select>
           </div>
 
-          {/* Event Type Filter */}
           <div>
-            <label className="text-[10px] font-mono uppercase text-on-surface-variant block mb-1">
+            <label className="text-[10px] font-geist-mono uppercase text-[#8A8A8A] block mb-1">
               Event Type (Partial Match)
             </label>
             <input
@@ -189,13 +221,12 @@ export default function OperatorAuditPage() {
               value={eventTypeFilter}
               onChange={(e) => setEventTypeFilter(e.target.value)}
               placeholder="e.g. COMMITTED, BLOCKED"
-              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-9 bg-[#1C1C1C] border border-[#262626] rounded-lg px-2.5 text-xs font-geist-mono text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/40"
             />
           </div>
 
-          {/* Actor Filter */}
           <div>
-            <label className="text-[10px] font-mono uppercase text-on-surface-variant block mb-1">
+            <label className="text-[10px] font-geist-mono uppercase text-[#8A8A8A] block mb-1">
               Actor / Operator ID
             </label>
             <input
@@ -203,13 +234,12 @@ export default function OperatorAuditPage() {
               value={actorFilter}
               onChange={(e) => setActorFilter(e.target.value)}
               placeholder="e.g. operator1, SYSTEM"
-              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-9 bg-[#1C1C1C] border border-[#262626] rounded-lg px-2.5 text-xs font-geist-mono text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/40"
             />
           </div>
 
-          {/* Entity ID Search */}
           <div>
-            <label className="text-[10px] font-mono uppercase text-on-surface-variant block mb-1">
+            <label className="text-[10px] font-geist-mono uppercase text-[#8A8A8A] block mb-1">
               Entity Target ID
             </label>
             <input
@@ -217,35 +247,41 @@ export default function OperatorAuditPage() {
               value={entityIdSearch}
               onChange={(e) => setEntityIdSearch(e.target.value)}
               placeholder="e.g. req-101, res-boat-1"
-              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg p-2 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-9 bg-[#1C1C1C] border border-[#262626] rounded-lg px-2.5 text-xs font-geist-mono text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/40"
             />
           </div>
         </div>
       </div>
 
-      {/* 4. Audit Table */}
-      <div className="bg-surface-container rounded-xl border border-outline-variant/30 overflow-hidden shadow-xs">
+      {/* Audit Table */}
+      <div className="bg-[#141414] rounded-xl border border-[#262626] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-container-high border-b border-outline-variant/30 text-on-surface-variant text-[11px] font-mono uppercase">
-                <th className="py-3 px-4 font-bold">Timestamp</th>
-                <th className="py-3 px-4 font-bold">Action / Event</th>
-                <th className="py-3 px-4 font-bold">Entity</th>
-                <th className="py-3 px-4 font-bold">Actor</th>
-                <th className="py-3 px-4 font-bold">Payload Summary</th>
-                <th className="py-3 px-4 font-bold text-right">Inspect</th>
+              <tr className="bg-[#1C1C1C] border-b border-[#262626] text-[#8A8A8A] text-[11px] font-geist-mono uppercase tracking-wider">
+                <th className="py-3 px-4 font-medium">Timestamp</th>
+                <th className="py-3 px-4 font-medium">Action / Event</th>
+                <th className="py-3 px-4 font-medium">Entity</th>
+                <th className="py-3 px-4 font-medium">Actor</th>
+                <th className="py-3 px-4 font-medium">Payload Summary</th>
+                <th className="py-3 px-4 font-medium text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-outline-variant/15 font-mono">
-              {auditEvents.length === 0 ? (
+            <tbody className="divide-y divide-[#262626] font-geist-mono">
+              {isLoading && auditEvents.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-on-surface-variant font-sans">
-                    <span className="material-symbols-outlined text-3xl mb-2 block text-on-surface-variant">
-                      manage_search
-                    </span>
-                    <div className="font-bold text-sm text-on-surface">No Audit Events Found</div>
-                    <p className="text-xs text-on-surface-variant max-w-sm mx-auto mt-1">
+                  <td colSpan={6} className="py-12 text-center text-[#8A8A8A]">
+                    Loading audit log...
+                  </td>
+                </tr>
+              ) : auditEvents.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-[#8A8A8A] font-geist">
+                    <IconSearch className="w-7 h-7 mx-auto mb-2 text-[#8A8A8A]" />
+                    <div className="font-semibold text-sm text-[#FAFAFA]">
+                      No Audit Events Found
+                    </div>
+                    <p className="text-xs text-[#8A8A8A] max-w-sm mx-auto mt-1">
                       {hasActiveFilters
                         ? 'No records match the current filter query. Try clearing filters.'
                         : 'No audit records have been logged in the system database yet.'}
@@ -261,50 +297,38 @@ export default function OperatorAuditPage() {
                   const date = timestampStr ? new Date(timestampStr) : new Date();
 
                   return (
-                    <tr
-                      key={evt.id || idx}
-                      className="hover:bg-surface-container-high/40 transition-colors"
-                    >
-                      {/* Timestamp */}
-                      <td className="py-3 px-4 text-on-surface-variant whitespace-nowrap text-[11px]">
+                    <tr key={evt.id || idx} className="hover:bg-[#1C1C1C]/70 transition-colors">
+                      <td className="py-3 px-4 text-[#8A8A8A] whitespace-nowrap text-[11px] tabular-nums">
                         <div>{formatRegionDate(date)}</div>
-                        <div className="text-on-surface font-semibold">
-                          {formatRegionTime(date)}
-                        </div>
+                        <div className="text-[#FAFAFA] font-medium">{formatRegionTime(date)}</div>
                       </td>
 
-                      {/* Event Type Badge */}
                       <td className="py-3 px-4 whitespace-nowrap">{getEventBadge(eventType)}</td>
 
-                      {/* Entity Type & ID */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="text-[10px] text-on-surface-variant block uppercase font-bold">
+                        <span className="text-[10px] text-[#8A8A8A] block uppercase">
                           {entityType}
                         </span>
-                        <span className="font-bold text-on-surface">{entityId}</span>
+                        <span className="font-semibold text-[#FAFAFA]">{entityId}</span>
                       </td>
 
-                      {/* Actor */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-surface-container-highest text-on-surface border border-outline-variant/30">
-                          <span className="material-symbols-outlined text-[13px]">person</span>
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-[#1C1C1C] text-[#FAFAFA] border border-[#262626]">
+                          <IconUser className="w-3 h-3 text-[#8A8A8A]" />
                           {evt.actor}
                         </span>
                       </td>
 
-                      {/* Payload preview */}
-                      <td className="py-3 px-4 max-w-xs truncate text-[11px] text-on-surface-variant">
+                      <td className="py-3 px-4 max-w-xs truncate text-[11px] text-[#A3A3A3]">
                         {evt.payload ? JSON.stringify(evt.payload) : '—'}
                       </td>
 
-                      {/* Inspect Button */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button
                           onClick={() => setSelectedAudit(evt)}
-                          className="px-2.5 py-1 rounded bg-surface-container-highest hover:bg-surface-container-high text-primary font-semibold text-xs border border-outline-variant/30 transition-colors inline-flex items-center gap-1 font-sans"
+                          className="px-2.5 py-1 rounded-md bg-[#1C1C1C] hover:bg-[#FAFAFA] text-[#FAFAFA] hover:text-[#0A0A0A] font-medium text-xs border border-[#333333] transition-colors inline-flex items-center gap-1 font-geist"
                           type="button"
                         >
-                          <span className="material-symbols-outlined text-sm">visibility</span>
                           <span>Details</span>
                         </button>
                       </td>
@@ -317,63 +341,60 @@ export default function OperatorAuditPage() {
         </div>
       </div>
 
-      {/* 5. Detail Modal */}
+      {/* Detail Modal */}
       {selectedAudit && (
         <div
           aria-labelledby="audit-detail-title"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 backdrop-blur-xs"
           role="dialog"
         >
-          <div className="bg-surface-container border border-outline-variant rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-outline-variant/20 pb-3">
+          <div className="bg-[#141414] border border-[#262626] rounded-xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto text-[#FAFAFA]">
+            <div className="flex items-start justify-between border-b border-[#262626] pb-3">
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-primary font-bold">
+                <span className="text-[10px] font-geist-mono uppercase tracking-wider text-[#2DD4BF]">
                   Audit Event Details
                 </span>
-                <h3 className="text-lg font-bold text-on-surface" id="audit-detail-title">
+                <h3
+                  className="text-base font-semibold text-[#FAFAFA] mt-0.5"
+                  id="audit-detail-title"
+                >
                   {selectedAudit.eventType ?? selectedAudit.event_type}
                 </h3>
-                <p className="text-xs font-mono text-on-surface-variant">
-                  ID: {selectedAudit.id || 'N/A'} • Actor: {selectedAudit.actor}
+                <p className="text-xs font-geist-mono text-[#8A8A8A] mt-0.5">
+                  ID: {selectedAudit.id || 'N/A'} · Actor: {selectedAudit.actor}
                 </p>
               </div>
               <button
+                aria-label="Close modal"
                 onClick={() => setSelectedAudit(null)}
-                className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors"
+                className="p-1.5 rounded-md text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C] transition-colors"
                 type="button"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <IconClose className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Event Key Fields */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 bg-surface-container-lowest rounded-xl font-mono text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 bg-[#1C1C1C] border border-[#262626] rounded-xl font-geist-mono text-xs">
               <div>
-                <span className="text-[10px] text-on-surface-variant uppercase block">
-                  Entity Type
-                </span>
-                <span className="font-bold text-on-surface">
+                <span className="text-[10px] text-[#8A8A8A] uppercase block">Entity Type</span>
+                <span className="font-semibold text-[#FAFAFA]">
                   {selectedAudit.entityType ?? selectedAudit.entity_type}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-on-surface-variant uppercase block">
-                  Entity ID
-                </span>
-                <span className="font-bold text-on-surface truncate block">
+                <span className="text-[10px] text-[#8A8A8A] uppercase block">Entity ID</span>
+                <span className="font-semibold text-[#FAFAFA] truncate block">
                   {selectedAudit.entityId ?? selectedAudit.entity_id}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-on-surface-variant uppercase block">Actor</span>
-                <span className="font-bold text-on-surface">{selectedAudit.actor}</span>
+                <span className="text-[10px] text-[#8A8A8A] uppercase block">Actor</span>
+                <span className="font-semibold text-[#FAFAFA]">{selectedAudit.actor}</span>
               </div>
               <div>
-                <span className="text-[10px] text-on-surface-variant uppercase block">
-                  Timestamp
-                </span>
-                <span className="font-bold text-on-surface truncate block">
+                <span className="text-[10px] text-[#8A8A8A] uppercase block">Timestamp</span>
+                <span className="font-semibold text-[#FAFAFA] truncate block tabular-nums">
                   {formatRegionTime(
                     selectedAudit.timestamp ??
                       selectedAudit.createdAt ??
@@ -384,30 +405,26 @@ export default function OperatorAuditPage() {
               </div>
             </div>
 
-            {/* Payload JSON */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-on-surface uppercase flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-sm text-primary">
-                    data_object
-                  </span>
-                  <span>Recorded Event Payload</span>
+                <span className="text-xs font-semibold text-[#A3A3A3] uppercase font-geist-mono">
+                  Recorded Event Payload
                 </span>
                 {isOperatorRole && (
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30">
+                  <span className="text-[10px] font-geist-mono text-[#FBBF24] bg-[#FBBF24]/10 px-2 py-0.5 rounded border border-[#FBBF24]/30">
                     SENSITIVE FIELDS REDACTED
                   </span>
                 )}
               </div>
-              <pre className="p-3 bg-surface-container-lowest border border-outline-variant/30 rounded-xl text-[11px] font-mono text-on-surface overflow-x-auto max-h-60">
+              <pre className="p-3 bg-[#0A0A0A] border border-[#262626] rounded-xl text-[11px] font-geist-mono text-[#FAFAFA] overflow-x-auto max-h-60">
                 {JSON.stringify(selectedAudit.payload, null, 2)}
               </pre>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-outline-variant/20">
+            <div className="flex justify-end pt-3 border-t border-[#262626]">
               <button
                 onClick={() => setSelectedAudit(null)}
-                className="px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition-colors"
+                className="px-4 py-2 rounded-lg bg-[#FAFAFA] text-[#0A0A0A] text-xs font-semibold hover:bg-[#E5E5E5] transition-colors"
                 type="button"
               >
                 Close Details

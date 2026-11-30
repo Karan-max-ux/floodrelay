@@ -1,62 +1,111 @@
 'use client';
 
-import { REGION_CONFIG, formatRegionTime } from '@/lib/region';
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import type { RescueRequest, RescueResource } from '@floodrelay/shared';
-import { apiClient, isAbortError } from '@/lib/api/client';
-import type { AssignmentRecord, OperationalEvent } from '@/lib/api/types';
+import type { RescueRequest, OperationalEvent, RescueResource, Shelter } from '@floodrelay/shared';
+import type { AssignmentRecord } from '@/lib/api/types';
+import { apiClient } from '@/lib/api/client';
+import { isAbortError } from '@/lib/api/errors';
+import { formatRegionTime, REGION_CONFIG } from '@/lib/region';
 import { useLivePolling } from '@/hooks/useLivePolling';
+import { useFloodForecast } from '@/hooks/useFloodForecast';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
 import { hasPermission } from '@/lib/auth/permissions';
-import { LiveStatusIndicator } from '@/components/operator/LiveStatusIndicator';
+import StatusBadge from '@/components/ui/StatusBadge';
+import UrgencyBadge from '@/components/ui/UrgencyBadge';
+import LiveStatusIndicator from '@/components/operator/LiveStatusIndicator';
 import { ResourceStatusPanel } from '@/components/operator/ResourceStatusPanel';
 import { RoadBlockageModal } from '@/components/operator/RoadBlockageModal';
-import { UrgencyBadge } from '@/components/ui/UrgencyBadge';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import LeafletMapWrapper from '@/components/operator/map/LeafletMapWrapper';
+import type {
+  StagedAsset,
+  StagedShelter,
+  SelectedMapEntity,
+  MapLayers,
+} from '@/components/operator/map/LeafletMapCanvas';
+import {
+  IconRequests,
+  IconAssignments,
+  IconLiveMap,
+  IconEvents,
+  IconHazard,
+  IconInfo,
+  IconMedical,
+  IconChevronRight,
+  IconCheck,
+  IconExternalLink,
+} from '@/components/operator/OperatorIcons';
 
 interface DashboardData {
   requests: RescueRequest[];
   assignments: AssignmentRecord[] | null;
   recentEvents: OperationalEvent[] | null;
   resources: RescueResource[] | null;
+  shelters: Shelter[] | null;
   assignmentsError: string | null;
   assignmentsStale: boolean;
   eventsError: string | null;
   eventsStale: boolean;
   resourcesError: string | null;
   resourcesStale: boolean;
+  sheltersError: string | null;
+  sheltersStale: boolean;
   hasPartialFailure: boolean;
 }
+
+const PREVIEW_MAP_LAYERS: MapLayers = {
+  incidents: true,
+  craft: true,
+  shelters: true,
+  routes: true,
+  blockages: false,
+  repairOverlay: false,
+  floodForecast: false,
+};
+
+const URGENCY_WEIGHT: Record<string, number> = {
+  CRITICAL: 0,
+  HIGH: 1,
+  MEDIUM: 2,
+  LOW: 3,
+};
 
 export default function OperatorOverviewPage() {
   const { operator } = useOperatorAuth();
   const canManageRoadZones = hasPermission(operator, 'MANAGE_BLOCKED_ZONES');
+  const [isRoadBlockageOpen, setIsRoadBlockageOpen] = useState(false);
+  const [previewSelectedEntity, setPreviewSelectedEntity] = useState<SelectedMapEntity>(null);
+  const [lastFullSyncAt, setLastFullSyncAt] = useState<Date | null>(null);
 
-  const [isRoadBlockageOpen, setIsRoadBlockageOpen] = useState<boolean>(false);
-
-  const previousDataRef = React.useRef<{
+  const previousDataRef = useRef<{
     assignments: AssignmentRecord[] | null;
     recentEvents: OperationalEvent[] | null;
     resources: RescueResource[] | null;
+    shelters: Shelter[] | null;
   }>({
     assignments: null,
     recentEvents: null,
     resources: null,
+    shelters: null,
   });
 
-  // Combined Live Polling for Dashboard with Domain Error Preservation
-  const fetchDashboardData = useCallback(async (signal: AbortSignal): Promise<DashboardData> => {
-    const [requestsResult, assignmentsResult, eventsResult, resourcesResult] =
+  const {
+    data: forecastContext,
+    status: forecastStatus,
+    error: forecastError,
+  } = useFloodForecast({ lat: 28.65, lng: 77.23, days: 7 });
+
+  const fetchDashboardData = useCallback(async (signal?: AbortSignal): Promise<DashboardData> => {
+    const [requestsResult, assignmentsResult, eventsResult, resourcesResult, sheltersResult] =
       await Promise.allSettled([
         apiClient.listRequests(undefined, signal),
         apiClient.listAssignments(undefined, signal),
-        apiClient.listOperationalEvents({ limit: 5 }, signal),
+        apiClient.listOperationalEvents({ limit: 15 }, signal),
         apiClient.listResources(undefined, signal),
+        apiClient.listShelters(signal),
       ]);
 
-    // Check for intentional aborts/cancellations before logging or reporting failures
-    if (signal.aborted) {
+    if (signal?.aborted) {
       throw (
         (requestsResult.status === 'rejected' && isAbortError(requestsResult.reason)
           ? requestsResult.reason
@@ -65,19 +114,14 @@ export default function OperatorOverviewPage() {
     }
 
     if (requestsResult.status === 'rejected') {
-      if (isAbortError(requestsResult.reason)) {
-        throw requestsResult.reason;
-      }
-      console.error('Failed to load requests:', requestsResult.reason);
       throw requestsResult.reason;
     }
+
     const requests = requestsResult.value || [];
 
-    // Assignments domain error preservation
     let assignments: AssignmentRecord[] | null = null;
     let assignmentsError: string | null = null;
     let assignmentsStale = false;
-
     if (assignmentsResult.status === 'fulfilled') {
       assignments = assignmentsResult.value || [];
       previousDataRef.current.assignments = assignments;
@@ -85,7 +129,6 @@ export default function OperatorOverviewPage() {
       const err = assignmentsResult.reason as Error;
       if (!isAbortError(err)) {
         assignmentsError = err?.message || 'Failed to fetch assignments';
-        console.warn('Assignments fetch failed in dashboard polling:', err);
         if (previousDataRef.current.assignments !== null) {
           assignments = previousDataRef.current.assignments;
           assignmentsStale = true;
@@ -95,11 +138,9 @@ export default function OperatorOverviewPage() {
       }
     }
 
-    // Events domain error preservation
     let recentEvents: OperationalEvent[] | null = null;
     let eventsError: string | null = null;
     let eventsStale = false;
-
     if (eventsResult.status === 'fulfilled') {
       recentEvents = eventsResult.value || [];
       previousDataRef.current.recentEvents = recentEvents;
@@ -107,7 +148,6 @@ export default function OperatorOverviewPage() {
       const err = eventsResult.reason as Error;
       if (!isAbortError(err)) {
         eventsError = err?.message || 'Failed to fetch operational events';
-        console.warn('Operational events fetch failed in dashboard polling:', err);
         if (previousDataRef.current.recentEvents !== null) {
           recentEvents = previousDataRef.current.recentEvents;
           eventsStale = true;
@@ -117,19 +157,16 @@ export default function OperatorOverviewPage() {
       }
     }
 
-    // Resources domain error preservation (Authoritative Inventory)
     let resources: RescueResource[] | null = null;
     let resourcesError: string | null = null;
     let resourcesStale = false;
-
     if (resourcesResult.status === 'fulfilled') {
       resources = resourcesResult.value || [];
       previousDataRef.current.resources = resources;
     } else {
       const err = resourcesResult.reason as Error;
       if (!isAbortError(err)) {
-        resourcesError = err?.message || 'Failed to fetch rescue resources';
-        console.warn('Rescue resources fetch failed in dashboard polling:', err);
+        resourcesError = err?.message || 'Failed to fetch rescue fleet roster';
         if (previousDataRef.current.resources !== null) {
           resources = previousDataRef.current.resources;
           resourcesStale = true;
@@ -139,181 +176,271 @@ export default function OperatorOverviewPage() {
       }
     }
 
+    let shelters: Shelter[] | null = null;
+    let sheltersError: string | null = null;
+    let sheltersStale = false;
+    if (sheltersResult.status === 'fulfilled') {
+      shelters = sheltersResult.value || [];
+      previousDataRef.current.shelters = shelters;
+    } else {
+      const err = sheltersResult.reason as Error;
+      if (!isAbortError(err)) {
+        sheltersError = err?.message || 'Failed to fetch shelter inventory';
+        if (previousDataRef.current.shelters !== null) {
+          shelters = previousDataRef.current.shelters;
+          sheltersStale = true;
+        }
+      } else {
+        shelters = previousDataRef.current.shelters;
+      }
+    }
+
     return {
       requests,
       assignments,
       recentEvents,
       resources,
+      shelters,
       assignmentsError,
       assignmentsStale,
       eventsError,
       eventsStale,
       resourcesError,
       resourcesStale,
-      hasPartialFailure: Boolean(assignmentsError || eventsError || resourcesError),
+      sheltersError,
+      sheltersStale,
+      hasPartialFailure: Boolean(
+        assignmentsError || eventsError || resourcesError || sheltersError,
+      ),
     };
   }, []);
 
   const {
     data: dashboardData,
+    status,
     isLoading,
     isRefreshing,
-    status,
-    lastUpdated,
     error,
     refresh,
   } = useLivePolling<DashboardData>(fetchDashboardData, {
-    intervalMs: 20000,
+    intervalMs: 10000,
+    enabled: true,
+    onSuccess: (result) => {
+      if (!result.hasPartialFailure) {
+        setLastFullSyncAt(new Date());
+      }
+    },
+    onError: (err) => {
+      console.warn('[OperatorOverview] Live polling failure:', err.message);
+    },
   });
 
-  const requests = useMemo(() => dashboardData?.requests || [], [dashboardData]);
-  const assignments = useMemo(() => dashboardData?.assignments || [], [dashboardData]);
-  const recentEvents = useMemo(() => dashboardData?.recentEvents || [], [dashboardData]);
-  const resources = useMemo(() => dashboardData?.resources || [], [dashboardData]);
-  const resourcesError = dashboardData?.resourcesError || null;
-  const resourcesStale = Boolean(dashboardData?.resourcesStale);
+  const effectiveStatus =
+    dashboardData?.hasPartialFailure && status === 'UP_TO_DATE' ? 'STALE' : status;
 
-  // Compute live real-time metrics
+  const requests = dashboardData?.requests ?? [];
+  const assignments = dashboardData?.assignments ?? [];
+  const recentEvents = dashboardData?.recentEvents ?? [];
+  const resources = dashboardData?.resources ?? [];
+  const shelters = dashboardData?.shelters ?? [];
+  const resourcesError = dashboardData?.resourcesError ?? null;
+  const resourcesStale = dashboardData?.resourcesStale ?? false;
+
   const metrics = useMemo(() => {
-    const totalRequests = requests.length;
-    const criticalCount = requests.filter((r) => r.urgency === 'CRITICAL').length;
-    const highCount = requests.filter((r) => r.urgency === 'HIGH').length;
-    const mediumCount = requests.filter((r) => r.urgency === 'MEDIUM').length;
-    const lowCount = requests.filter((r) => r.urgency === 'LOW').length;
-    const pendingCount = requests.filter((r) => !r.status || r.status === 'PENDING').length;
-    const assignedCount = requests.filter((r) => r.status === 'ASSIGNED').length;
-    const totalPassengers = requests.reduce((acc, r) => acc + (r.peopleCount || 0), 0);
-    const medicalCount = requests.filter((r) => r.medicalNeeds).length;
-    const duplicateCount = requests.filter((r) => r.isFlaggedDuplicate).length;
-
-    const proposedAssignments = assignments.filter((a) => a.status === 'PROPOSED');
-    const committedAssignments = assignments.filter((a) => a.status === 'COMMITTED');
-
-    // Calculate unserved demand across proposed plans
-    const latestProposed = proposedAssignments[0];
-    const unservedCount = latestProposed?.unserved?.length || 0;
-
-    // Authoritative rescue resource metrics
-    const realResources = resources.filter((res) => res.source !== 'SIMULATED');
-    const simulatedResources = resources.filter((res) => res.source === 'SIMULATED');
-    const availableResources = realResources.filter((res) => res.status === 'AVAILABLE').length;
-    const offlineResources = realResources.filter(
-      (res) => res.status === 'OFFLINE' || res.status === 'MAINTENANCE',
+    const activeNonDuplicateRequests = requests.filter(
+      (r) =>
+        !r.isFlaggedDuplicate &&
+        (!r.status ||
+          r.status === 'PENDING' ||
+          r.status === 'ASSIGNED' ||
+          r.status === 'IN_TRANSIT'),
+    );
+    const pendingRequests = activeNonDuplicateRequests.filter(
+      (r) => !r.status || r.status === 'PENDING',
+    );
+    const criticalActive = activeNonDuplicateRequests.filter(
+      (r) => r.urgency === 'CRITICAL',
     ).length;
+    const highActive = activeNonDuplicateRequests.filter((r) => r.urgency === 'HIGH').length;
+    const awaitingPassengers = activeNonDuplicateRequests.reduce(
+      (acc, r) => acc + (r.peopleCount || 0),
+      0,
+    );
+    const duplicateCount = requests.filter((r) => Boolean(r.isFlaggedDuplicate)).length;
+
+    const availableResources = resources.filter((r) => r.status === 'AVAILABLE').length;
+    const realResourcesCount = resources.filter((r) => r.source === 'REAL').length;
+    const simulatedResourcesCount = resources.filter((r) => r.source === 'SIMULATED').length;
+
+    const committedAssignmentsCount = assignments.filter((a) => a.status === 'COMMITTED').length;
+    const proposedAssignmentsCount = assignments.filter((a) => a.status === 'PROPOSED').length;
+    const latestAssignment = assignments[0] || null;
+    const unservedCount = latestAssignment?.unserved?.length ?? 0;
+
+    const activeShelters = shelters;
+    const totalShelterCapacity = activeShelters.reduce((sum, s) => sum + (s.capacity || 0), 0);
+    const totalShelterOccupancy = activeShelters.reduce(
+      (sum, s) => sum + (s.currentOccupancy || 0),
+      0,
+    );
+    const availableShelterBeds = Math.max(0, totalShelterCapacity - totalShelterOccupancy);
 
     return {
-      totalRequests,
-      criticalCount,
-      highCount,
-      mediumCount,
-      lowCount,
-      pendingCount,
-      assignedCount,
-      totalPassengers,
-      medicalCount,
+      activeCount: activeNonDuplicateRequests.length,
+      pendingCount: pendingRequests.length,
+      criticalActive,
+      highActive,
+      awaitingPassengers,
       duplicateCount,
-      proposedAssignmentsCount: proposedAssignments.length,
-      committedAssignmentsCount: committedAssignments.length,
-      unservedCount,
+      totalRequests: requests.length,
       availableResources,
-      offlineResources,
-      realResourcesCount: realResources.length,
-      simulatedResourcesCount: simulatedResources.length,
+      realResourcesCount,
+      simulatedResourcesCount,
+      committedAssignmentsCount,
+      proposedAssignmentsCount,
+      latestAssignment,
+      unservedCount,
+      activeSheltersCount: activeShelters.length,
+      totalShelterCapacity,
+      availableShelterBeds,
     };
-  }, [requests, assignments, resources]);
+  }, [requests, resources, assignments, shelters]);
 
-  // Sort top urgent requests for triage queue
   const criticalTriageQueue = useMemo(() => {
-    const urgencyWeight: Record<string, number> = {
-      CRITICAL: 4,
-      HIGH: 3,
-      MEDIUM: 2,
-      LOW: 1,
-    };
-
-    return [...requests]
+    return requests
       .filter(
         (r) =>
-          !r.status || r.status === 'PENDING' || r.urgency === 'CRITICAL' || r.urgency === 'HIGH',
+          !r.isFlaggedDuplicate &&
+          (!r.status ||
+            r.status === 'PENDING' ||
+            r.status === 'ASSIGNED' ||
+            r.status === 'IN_TRANSIT'),
       )
       .sort((a, b) => {
-        const weightDiff = (urgencyWeight[b.urgency] || 0) - (urgencyWeight[a.urgency] || 0);
-        if (weightDiff !== 0) return weightDiff;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        const wa = URGENCY_WEIGHT[a.urgency] ?? 9;
+        const wb = URGENCY_WEIGHT[b.urgency] ?? 9;
+        if (wa !== wb) return wa - wb;
+        return (b.peopleCount || 0) - (a.peopleCount || 0);
       })
-      .slice(0, 5);
+      .slice(0, 6);
   }, [requests]);
 
-  const latestAssignment = assignments[0] || null;
+  const previewFleet = useMemo<StagedAsset[]>(() => {
+    return resources.map((res) => ({
+      id: res.id,
+      name: res.name || res.id,
+      type: res.type,
+      capacity: res.capacity,
+      speedKmH: res.speedKmH,
+      lat: res.lat,
+      lng: res.lng,
+      status:
+        res.status === 'ASSIGNED' || res.status === 'EN_ROUTE'
+          ? 'ASSIGNED'
+          : res.status === 'AVAILABLE'
+            ? 'AVAILABLE'
+            : 'STANDBY',
+      depotName: res.notes || 'Staged Asset',
+      source: res.source,
+    }));
+  }, [resources]);
+
+  const previewShelters = useMemo<StagedShelter[]>(() => {
+    return shelters.map((s) => ({
+      id: s.id,
+      name: s.name,
+      lat: s.lat,
+      lng: s.lng,
+      capacity: s.capacity,
+      availableBeds: Math.max(0, (s.capacity || 0) - (s.currentOccupancy || 0)),
+      status: 'OPERATIONAL',
+      source: s.source || 'REAL',
+    }));
+  }, [shelters]);
+
+  const forecastSeries = useMemo(() => {
+    const daily = forecastContext?.daily || [];
+    const maxDischarge = Math.max(
+      1,
+      ...daily.map((d) => d.dischargeMeanM3S ?? d.dischargeMaxM3S ?? d.dischargeM3S ?? 0),
+    );
+    return {
+      daily: daily.slice(0, 7),
+      maxDischarge,
+    };
+  }, [forecastContext]);
 
   return (
     <div
-      className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6"
+      className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
       data-testid="operator-dashboard"
     >
-      {/* Top Banner Notice: Live Polling Status Strip */}
+      {/* Top Action & Sync Strip */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <h1 className="font-bold text-lg md:text-xl text-on-surface">
-              {REGION_CONFIG.operatorTitle}
-            </h1>
-          </div>
-          <p className="text-xs text-on-surface-variant font-mono mt-0.5">
-            {REGION_CONFIG.floodplain} • Human-supervised decision support
+          <h2 className="text-base sm:text-lg font-semibold text-[#FAFAFA] tracking-tight">
+            {REGION_CONFIG.operatorTitle}
+          </h2>
+          <p className="text-xs text-[#8A8A8A] font-geist-mono mt-0.5">
+            {REGION_CONFIG.floodplain} · Human-supervised decision support
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {canManageRoadZones && (
             <button
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors"
+              className="h-8 inline-flex items-center gap-1.5 px-3 rounded-md bg-[#F87171]/15 border border-[#F87171]/40 hover:bg-[#F87171]/25 text-[#F87171] text-xs font-medium transition-colors"
               onClick={() => setIsRoadBlockageOpen(true)}
               type="button"
             >
-              <span className="material-symbols-outlined text-[16px]">block</span>
+              <IconHazard className="w-3.5 h-3.5" />
               <span>Register Road Hazard</span>
             </button>
           )}
 
           <LiveStatusIndicator
             isRefreshing={isRefreshing}
-            lastUpdated={lastUpdated}
+            lastUpdated={lastFullSyncAt}
             onRefresh={refresh}
-            status={status}
+            status={effectiveStatus}
           />
         </div>
       </div>
 
-      {/* Operational Alerts Strip */}
-      {metrics.criticalCount > 0 && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+      {/* Active Critical Priority Alert Banner */}
+      {metrics.criticalActive > 0 && (
+        <div className="px-4 py-3 rounded-xl bg-[#F87171]/10 border border-[#F87171]/30 text-xs flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-amber-600 text-lg">crisis_alert</span>
-            <div>
-              <span className="font-bold">Active Critical Priority Distress Alerts: </span>
-              <span>{metrics.criticalCount} critical requests awaiting dispatch confirmation.</span>
+            <span className="w-2 h-2 rounded-full bg-[#F87171] animate-pulse shrink-0" />
+            <div className="text-[#FAFAFA]">
+              <span className="font-semibold text-[#F87171]">
+                Active Critical Priority Distress Alerts:{' '}
+              </span>
+              <span className="text-[#A3A3A3]">
+                {metrics.criticalActive} deduplicated critical ticket
+                {metrics.criticalActive === 1 ? '' : 's'} awaiting rescue dispatch review.
+              </span>
             </div>
           </div>
           <Link
-            className="text-primary font-bold hover:underline font-mono text-[11px]"
+            className="text-[#F87171] font-geist-mono text-[11px] font-medium hover:underline inline-flex items-center gap-1"
             href="/operator/requests?urgency=CRITICAL"
           >
-            Review Critical Requests →
+            <span>Review Critical Requests</span>
+            <IconChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       )}
 
-      {/* Error Alert */}
+      {/* Backend Connection Error Banner */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-800 text-red-200 flex items-center justify-between gap-3 text-xs">
+        <div className="p-4 rounded-xl bg-[#F87171]/10 border border-[#F87171]/35 text-[#F87171] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-red-400">error</span>
+            <IconInfo className="w-4 h-4 shrink-0" />
             <span>{error.message || 'Unable to connect to FloodRelay command backend'}</span>
           </div>
           <button
-            className="px-3 py-1 rounded bg-red-900 hover:bg-red-800 text-white font-bold transition-colors"
+            className="px-3 py-1.5 rounded-md bg-[#F87171] text-[#0A0A0A] font-semibold text-xs hover:bg-[#FCA5A5] transition-colors"
             onClick={() => void refresh()}
             type="button"
           >
@@ -324,39 +451,45 @@ export default function OperatorOverviewPage() {
 
       {/* Partial Telemetry Failure Notice */}
       {dashboardData?.hasPartialFailure && (
-        <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-600/60 text-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-amber-400 text-lg">warning</span>
+        <div className="p-3.5 rounded-xl bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-2.5">
+            <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold">Partial Telemetry Warning: </span>
-              <span>
-                One or more dashboard feeds failed to update. Previously cached data is retained
-                where available (not zeroed).
+              <span className="font-semibold">Partial Telemetry Warning: </span>
+              <span className="text-[#FAFAFA]/85">
+                One or more feeds failed to refresh. Previously cached records are preserved where
+                available.
               </span>
-              <div className="text-[11px] font-mono text-amber-300/90 mt-0.5 space-x-2">
+              <div className="text-[11px] font-geist-mono text-[#FBBF24]/90 mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
                 {dashboardData.assignmentsError && (
                   <span>
-                    • Assignments: <strong>{dashboardData.assignmentsError}</strong> (
-                    {dashboardData.assignmentsStale ? 'Cached data retained' : 'No prior cache'})
+                    • Assignments: {dashboardData.assignmentsError} (
+                    {dashboardData.assignmentsStale ? 'Cached' : 'No cache'})
                   </span>
                 )}
                 {dashboardData.eventsError && (
                   <span>
-                    • Events: <strong>{dashboardData.eventsError}</strong> (
-                    {dashboardData.eventsStale ? 'Cached data retained' : 'No prior cache'})
+                    • Events: {dashboardData.eventsError} (
+                    {dashboardData.eventsStale ? 'Cached' : 'No cache'})
                   </span>
                 )}
                 {dashboardData.resourcesError && (
                   <span>
-                    • Resources: <strong>{dashboardData.resourcesError}</strong> (
-                    {dashboardData.resourcesStale ? 'Cached data retained' : 'No prior cache'})
+                    • Resources: {dashboardData.resourcesError} (
+                    {dashboardData.resourcesStale ? 'Cached' : 'No cache'})
+                  </span>
+                )}
+                {dashboardData.sheltersError && (
+                  <span>
+                    • Shelters: {dashboardData.sheltersError} (
+                    {dashboardData.sheltersStale ? 'Cached' : 'No cache'})
                   </span>
                 )}
               </div>
             </div>
           </div>
           <button
-            className="px-2.5 py-1 rounded bg-amber-900/60 hover:bg-amber-800 text-amber-100 font-semibold border border-amber-500/50 text-xs transition-colors"
+            className="px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] hover:bg-[#232323] text-[#FAFAFA] font-medium text-xs transition-colors"
             onClick={() => void refresh()}
             type="button"
           >
@@ -365,392 +498,452 @@ export default function OperatorOverviewPage() {
         </div>
       )}
 
-      {/* 4 PRIMARY METRIC CARDS */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Metric 1: Authoritative Rescue Fleet */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between shadow-xs">
-          <div className="flex items-center justify-between text-on-surface-variant mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider font-mono">
-              Fleet Roster
+      {/* 4 PRIMARY KPI CARDS */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Awaiting Rescue (Deduplicated Active Queue) */}
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-geist-mono uppercase tracking-wider text-[#8A8A8A]">
+              Active Rescue Queue
+            </span>
+            <IconRequests className="w-4 h-4 text-[#F87171]" />
+          </div>
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-semibold font-geist-mono tabular-nums text-[#FAFAFA]">
+                {isLoading && !dashboardData ? '—' : metrics.activeCount}
+              </span>
+              <span className="text-xs text-[#A3A3A3]">Active Tickets</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-geist-mono">
+              <span className="text-[#F87171]">{metrics.criticalActive} Critical</span>
+              <span className="text-[#333333]">·</span>
+              <span className="text-[#FB923C]">{metrics.highActive} High</span>
+              <span className="text-[#333333]">·</span>
+              <span className="text-[#A3A3A3] tabular-nums">{metrics.awaitingPassengers} pax</span>
+            </div>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-[#262626] flex items-center justify-between text-[11px] font-geist-mono">
+            <span className="text-[#8A8A8A]">
+              {metrics.duplicateCount > 0
+                ? `${metrics.duplicateCount} dup excluded`
+                : 'Deduplicated'}
+            </span>
+            <Link
+              className="text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+              href="/operator/requests"
+            >
+              <span>Queue ({metrics.pendingCount} Pending)</span>
+              <IconChevronRight className="w-3 h-3" />
+            </Link>
+          </div>
+        </div>
+
+        {/* KPI 2: Fleet Readiness */}
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-geist-mono uppercase tracking-wider text-[#8A8A8A]">
+              Fleet Readiness
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+              className={`px-1.5 py-0.5 rounded text-[10px] font-geist-mono uppercase border ${
                 resourcesError
-                  ? 'bg-rose-950/60 text-rose-400 border border-rose-500/40'
+                  ? 'bg-[#F87171]/10 text-[#F87171] border-[#F87171]/30'
                   : resourcesStale
-                    ? 'bg-amber-950/60 text-amber-400 border border-amber-500/40'
-                    : 'bg-emerald-950/60 text-emerald-400 border border-emerald-500/40'
+                    ? 'bg-[#FBBF24]/10 text-[#FBBF24] border-[#FBBF24]/30'
+                    : 'bg-[#4ADE80]/10 text-[#4ADE80] border-[#4ADE80]/30'
               }`}
             >
               {resourcesError ? 'FEED ERROR' : resourcesStale ? 'STALE' : 'AUTHORITATIVE'}
             </span>
           </div>
-          <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-inter text-2xl lg:text-3xl font-extrabold text-on-surface">
-              {isLoading && dashboardData?.resources === null ? '—' : resources.length}
-            </span>
-            <span className="text-xs text-on-surface-variant font-medium">Active Assets</span>
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-semibold font-geist-mono tabular-nums text-[#FAFAFA]">
+                {isLoading && dashboardData?.resources === null ? '—' : metrics.availableResources}
+              </span>
+              <span className="text-xs text-[#A3A3A3]">/ {resources.length} Craft Standby</span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 text-[11px] font-geist-mono text-[#A3A3A3]">
+              <span className="text-[#4ADE80]">{metrics.realResourcesCount} REAL</span>
+              <span className="text-[#333333]">·</span>
+              <span
+                className={
+                  metrics.simulatedResourcesCount > 0 ? 'text-[#FBBF24]' : 'text-[#8A8A8A]'
+                }
+              >
+                {metrics.simulatedResourcesCount} SIMULATED
+              </span>
+            </div>
           </div>
-          <div className="text-[10px] text-on-surface-variant font-mono leading-tight mb-2">
-            {resourcesError ? (
-              <span className="text-rose-400">Failed to poll resource roster</span>
-            ) : resourcesStale ? (
-              <span className="text-amber-400">Cached resource roster (reconnecting)</span>
-            ) : (
-              <span>Authoritative roster (GET /operations/resources)</span>
-            )}
-          </div>
-          <div className="mt-2 pt-2 border-t border-outline-variant/40 flex items-center justify-between text-[11px] text-on-surface-variant font-mono">
-            <span>Standby: {metrics.availableResources} craft</span>
-            <span className="text-on-surface-variant/70">
-              {metrics.simulatedResourcesCount > 0
-                ? `${metrics.simulatedResourcesCount} simulated`
-                : 'All Real'}
-            </span>
-          </div>
-        </div>
-
-        {/* Metric 2: Live Distress Queue */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between shadow-xs">
-          <div className="flex items-center justify-between text-on-surface-variant mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider font-mono">
-              Distress Queue
-            </span>
-            <span className="material-symbols-outlined text-tertiary text-[20px]">
-              crisis_alert
-            </span>
-          </div>
-          <div className="flex items-baseline gap-2 mb-2">
-            <span className="font-inter text-2xl lg:text-3xl font-extrabold text-tertiary">
-              {isLoading ? '—' : metrics.criticalCount}
-            </span>
-            <span className="text-xs text-tertiary font-bold">Critical Priority</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-            <span className="text-amber-800 font-semibold">{metrics.highCount} High</span>
-            <span>•</span>
-            <span>{metrics.mediumCount} Moderate</span>
-            <span>•</span>
-            <span className="font-mono font-bold text-on-surface">
-              {metrics.totalRequests} In Queue
-            </span>
-          </div>
-          <div className="mt-2 pt-2 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
-            <Link className="text-primary font-semibold hover:underline" href="/operator/requests">
-              Manage Requests ({metrics.pendingCount} Pending) →
+          <div className="mt-3 pt-2.5 border-t border-[#262626] flex items-center justify-between text-[11px] font-geist-mono">
+            <span className="text-[#8A8A8A]">GET /operations/resources</span>
+            <Link
+              className="text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+              href="/operator/fleet"
+            >
+              <span>Manage Fleet</span>
+              <IconChevronRight className="w-3 h-3" />
             </Link>
           </div>
         </div>
 
-        {/* Metric 3: Assignments & Unserved Demand */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between shadow-xs">
-          <div className="flex items-center justify-between text-on-surface-variant mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider font-mono">
-              Missions & Demand
+        {/* KPI 3: Assignment Plans & Human Supervision */}
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-geist-mono uppercase tracking-wider text-[#8A8A8A]">
+              Assignments & Demand
             </span>
             {dashboardData?.assignmentsStale ? (
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-950/60 text-amber-300 border border-amber-600/40">
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30">
                 CACHED
               </span>
             ) : dashboardData?.assignmentsError && !dashboardData?.assignments ? (
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-950/60 text-rose-300 border border-rose-600/40">
-                UNAVAILABLE
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30">
+                ERROR
               </span>
             ) : (
-              <span className="material-symbols-outlined text-primary text-[20px]">assignment</span>
+              <IconAssignments className="w-4 h-4 text-[#2DD4BF]" />
             )}
           </div>
-          {dashboardData?.assignmentsError && !dashboardData?.assignments ? (
-            <div className="space-y-1 mb-2">
-              <span className="font-inter text-lg lg:text-xl font-bold text-rose-400">
-                Data Unavailable
-              </span>
-              <p
-                className="text-[10px] text-rose-300/80 font-mono truncate"
-                title={dashboardData.assignmentsError}
-              >
-                {dashboardData.assignmentsError}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-baseline gap-2 mb-2">
-                <span className="font-inter text-2xl lg:text-3xl font-extrabold text-on-surface">
-                  {metrics.committedAssignmentsCount}
-                </span>
-                <span className="text-xs text-on-surface-variant font-medium">
-                  Committed Active
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-on-surface-variant font-mono">
-                <span>{metrics.proposedAssignmentsCount} Proposed</span>
-                <span className="text-amber-700 font-bold">{metrics.unservedCount} Unserved</span>
-              </div>
-            </>
-          )}
-          <div className="mt-2 pt-2 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
+          <div>
+            {dashboardData?.assignmentsError && !dashboardData?.assignments ? (
+              <div className="text-sm font-medium text-[#F87171]">Data Unavailable</div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl sm:text-3xl font-semibold font-geist-mono tabular-nums text-[#FAFAFA]">
+                    {metrics.committedAssignmentsCount}
+                  </span>
+                  <span className="text-xs text-[#A3A3A3]">Committed Plans</span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 text-[11px] font-geist-mono">
+                  <span className="text-[#FBBF24]">
+                    {metrics.proposedAssignmentsCount} Proposed Review
+                  </span>
+                  <span className="text-[#333333]">·</span>
+                  <span className={metrics.unservedCount > 0 ? 'text-[#FB923C]' : 'text-[#8A8A8A]'}>
+                    {metrics.unservedCount} Unserved
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-[#262626] flex items-center justify-between text-[11px] font-geist-mono">
+            <span className="text-[#8A8A8A]">Manual Commit Gate</span>
             <Link
-              className="text-primary font-semibold hover:underline"
+              className="text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
               href="/operator/assignments"
             >
-              Review Proposals →
+              <span>Review Plans</span>
+              <IconChevronRight className="w-3 h-3" />
             </Link>
           </div>
         </div>
 
-        {/* Metric 4: Optimization Coverage */}
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 flex flex-col justify-between shadow-xs">
-          <div className="flex items-center justify-between text-on-surface-variant mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider font-mono">
-              Latest Solver Plan
+        {/* KPI 4: Shelter Capacity & Open-Meteo Hydrology */}
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-geist-mono uppercase tracking-wider text-[#8A8A8A]">
+              Shelters & River Context
             </span>
-            <span className="material-symbols-outlined text-primary text-[20px]">route</span>
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333]">
+              {metrics.activeSheltersCount} SHELTERS
+            </span>
           </div>
-          <div className="flex items-baseline gap-2 mb-2">
-            {dashboardData?.assignmentsError && !latestAssignment ? (
-              <span className="font-inter text-sm font-bold text-rose-400">
-                Unavailable (Fetch Error)
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl sm:text-3xl font-semibold font-geist-mono tabular-nums text-[#FAFAFA]">
+                {dashboardData?.sheltersError && !dashboardData?.shelters
+                  ? '—'
+                  : metrics.availableShelterBeds}
               </span>
-            ) : latestAssignment ? (
-              <>
-                <span className="font-inter text-2xl lg:text-3xl font-extrabold text-primary">
-                  {latestAssignment.metrics?.coveragePercent || 0}%
-                </span>
-                <span className="text-xs text-primary font-bold">{latestAssignment.id}</span>
-              </>
-            ) : (
-              <>
-                <span className="font-inter text-lg lg:text-xl font-bold text-on-surface-variant">
-                  Standby
-                </span>
-                <span className="text-xs text-on-surface-variant">Solver</span>
-              </>
-            )}
+              <span className="text-xs text-[#A3A3A3]">
+                / {metrics.totalShelterCapacity} Beds Open
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px] font-geist-mono text-[#A3A3A3] truncate tabular-nums">
+              {forecastContext
+                ? `Discharge: ${forecastContext.currentDischargeM3S ?? 'N/A'} ${forecastContext.variable?.unit || 'm³/s'} (${forecastContext.riskCategory || forecastContext.freshness})`
+                : forecastStatus === 'INITIAL_LOADING'
+                  ? 'Fetching Open-Meteo context...'
+                  : forecastError
+                    ? 'Open-Meteo context unavailable'
+                    : 'Open-Meteo river context'}
+            </div>
           </div>
-          <div className="flex items-center justify-between text-xs text-on-surface-variant">
-            {latestAssignment ? (
-              <>
-                <span>{latestAssignment.routes?.length || 0} Routes Planned</span>
-                <span className="text-amber-800 font-semibold">
-                  {latestAssignment.unserved?.length || 0} Unserved
-                </span>
-              </>
-            ) : (
-              <span className="italic text-[11px]">Human-supervised solver ready</span>
-            )}
-          </div>
-          <div className="mt-2 pt-2 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
+          <div className="mt-3 pt-2.5 border-t border-[#262626] flex items-center justify-between text-[11px] font-geist-mono">
+            <span className="text-[#FBBF24]">Experimental Hydrology</span>
             <Link
-              className="text-primary font-semibold hover:underline"
-              href="/operator/assignments"
+              className="text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+              href="/operator/map"
             >
-              Assignment Workspace →
+              <span>Inspect Map</span>
+              <IconChevronRight className="w-3 h-3" />
             </Link>
           </div>
         </div>
       </section>
 
-      {/* TWO-COLUMN WORKBENCH: Active Triage Queue & Map Shortcut */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: High-Priority Inbound Queue (7 cols) */}
-        <section className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-outline-variant">
+      {/* PRIMARY BENTO WORKSPACE (12 COLS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 Cols: Embedded Tactical Map Preview + Open-Meteo Hydrology Card */}
+        <section className="lg:col-span-7 space-y-6">
+          <div className="bg-[#141414] border border-[#262626] rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#262626] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-tertiary">emergency</span>
-                <h2 className="text-base font-bold text-on-surface">Critical Triage Queue</h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-tertiary-container text-on-tertiary">
-                  {criticalTriageQueue.length} In Focus
-                </span>
+                <IconLiveMap className="w-4 h-4 text-[#2DD4BF]" />
+                <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                  Delhi NCR Tactical Situation Preview
+                </h3>
               </div>
               <Link
-                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                href="/operator/requests"
+                className="text-xs font-medium text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+                href="/operator/map"
               >
-                <span>Full List ({metrics.totalRequests})</span>
-                <span className="material-symbols-outlined text-xs">arrow_forward</span>
+                <span>Open Full GIS Map</span>
+                <IconExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
 
-            {isLoading && requests.length === 0 ? (
-              <div className="space-y-3 py-6">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-16 rounded-lg bg-surface-container-low animate-pulse" />
-                ))}
-              </div>
-            ) : criticalTriageQueue.length === 0 ? (
-              <div className="p-8 text-center text-on-surface-variant space-y-3 border border-dashed border-outline-variant rounded-lg">
-                <span className="material-symbols-outlined text-4xl text-emerald-500">
-                  task_alt
+            <div className="relative h-72 sm:h-80 w-full bg-[#0A0A0A]">
+              <LeafletMapWrapper
+                layers={PREVIEW_MAP_LAYERS}
+                onSelectEntity={setPreviewSelectedEntity}
+                requests={requests}
+                selectedAssignment={metrics.latestAssignment}
+                selectedEntity={previewSelectedEntity}
+                stagedFleet={previewFleet}
+                stagedShelters={previewShelters}
+                tileTheme="dark"
+                urgencyFilter="ALL"
+              />
+            </div>
+
+            <div className="px-5 py-2.5 bg-[#1C1C1C]/60 border-t border-[#262626] flex flex-wrap items-center justify-between gap-2 text-[11px] font-geist-mono text-[#A3A3A3]">
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#F87171]" />
+                  <span>{requests.length} Distress Tickets</span>
                 </span>
-                <h3 className="text-sm font-bold text-on-surface">Triage Queue Clear</h3>
-                <p className="text-xs max-w-sm mx-auto">
-                  No pending citizen rescue requests currently in database. New citizen distress
-                  calls submitted via the public portal will appear here in real time.
-                </p>
-                <div className="pt-2">
-                  <Link
-                    href="/citizen/request"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold hover:bg-primary-container transition-colors"
-                  >
-                    <span>Test Citizen Portal Intake</span>
-                    <span className="material-symbols-outlined text-xs">open_in_new</span>
-                  </Link>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#2DD4BF]" />
+                  <span>{resources.length} Craft</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
+                  <span>{shelters.length} Shelters</span>
+                </span>
+              </div>
+              <span className="text-[#8A8A8A]">WGS84 · Live DB Telemetry</span>
+            </div>
+          </div>
+
+          {/* Experimental Hydrology & Discharge Context Card (API-Backed) */}
+          <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                    Yamuna Flood & Discharge Context
+                  </h3>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30 uppercase">
+                    Experimental · Open-Meteo
+                  </span>
                 </div>
+                <p className="text-[11px] text-[#8A8A8A] mt-0.5">
+                  Contextual 7-day hydrological estimate from GET /forecast/context. Not official
+                  CWC gauge telemetry.
+                </p>
+              </div>
+              {forecastContext && (
+                <span className="px-2 py-0.5 rounded bg-[#1C1C1C] border border-[#333333] text-[11px] font-geist-mono text-[#FAFAFA]">
+                  {forecastContext.riskCategory} · {forecastContext.freshness}
+                </span>
+              )}
+            </div>
+
+            {forecastStatus === 'INITIAL_LOADING' && !forecastContext ? (
+              <div className="h-24 flex items-center justify-center text-xs font-geist-mono text-[#8A8A8A]">
+                Loading hydrological outlook...
+              </div>
+            ) : forecastError && !forecastContext ? (
+              <div className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-geist-mono text-[#8A8A8A]">
+                Hydrological forecast context currently unavailable: {forecastError}
+              </div>
+            ) : forecastSeries.daily.length === 0 ? (
+              <div className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-geist-mono text-[#8A8A8A]">
+                No daily discharge series returned for Delhi NCR coordinates.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {criticalTriageQueue.map((req) => (
-                  <div
-                    key={req.id}
-                    className="p-3 rounded-lg border border-outline-variant/70 bg-surface hover:bg-surface-container-low transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-on-surface">
-                          {req.id}
-                        </span>
-                        <UrgencyBadge urgency={req.urgency} />
-                        <StatusBadge status={req.status || 'PENDING'} />
-                        {req.medicalNeeds && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-100 text-red-900 font-semibold flex items-center gap-0.5">
-                            <span className="material-symbols-outlined text-[12px]">
-                              medical_services
-                            </span>
-                            Medical
-                          </span>
-                        )}
-                        {req.isFlaggedDuplicate && (
-                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-amber-100 text-amber-900 font-bold">
-                            DUP
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-on-surface-variant line-clamp-1">
-                        {req.notes || 'No caller notes provided.'}
-                      </p>
-                      <div className="text-[11px] text-on-surface-variant font-mono">
-                        <span>{req.peopleCount} passengers</span> •{' '}
-                        <span>
-                          GPS: {req.lat.toFixed(4)}, {req.lng.toFixed(4)}
-                        </span>
-                      </div>
-                    </div>
-                    <Link
-                      className="self-end sm:self-auto px-3 py-1.5 rounded bg-surface-container-high text-xs font-semibold text-on-surface hover:bg-primary hover:text-on-primary transition-colors text-center"
-                      href={`/operator/requests?inspect=${encodeURIComponent(req.id)}`}
+              <div className="grid grid-cols-7 gap-2 pt-2 items-end h-28">
+                {forecastSeries.daily.map((day) => {
+                  const val = day.dischargeMeanM3S ?? day.dischargeMaxM3S ?? day.dischargeM3S ?? 0;
+                  const heightPct = Math.max(
+                    10,
+                    Math.min(100, Math.round((val / forecastSeries.maxDischarge) * 100)),
+                  );
+                  return (
+                    <div
+                      key={day.date}
+                      className="flex flex-col items-center gap-1.5 h-full justify-end"
+                      title={`${day.date}: ${val.toFixed(1)} m³/s`}
                     >
-                      Inspect
-                    </Link>
-                  </div>
-                ))}
+                      <span className="text-[10px] font-geist-mono text-[#A3A3A3] tabular-nums">
+                        {val.toFixed(0)}
+                      </span>
+                      <div className="w-full max-w-[36px] bg-[#1C1C1C] rounded-t-sm h-14 flex items-end overflow-hidden border border-[#262626]">
+                        <div
+                          className="w-full bg-[#2DD4BF]/70 transition-all"
+                          style={{ height: `${heightPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-geist-mono text-[#8A8A8A]">
+                        {day.date.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
-
-          <div className="mt-4 pt-3 border-t border-outline-variant/60 flex items-center justify-between text-xs text-on-surface-variant">
-            <span>
-              Showing top {criticalTriageQueue.length} urgent ticket
-              {criticalTriageQueue.length === 1 ? '' : 's'}
-            </span>
-            <span className="font-mono text-[11px]">PostgreSQL / PostGIS persistence verified</span>
-          </div>
         </section>
 
-        {/* Right Column: Tactical Map Shortcut & Operational Events (5 cols) */}
+        {/* Right 5 Cols: Critical Triage Queue & Recent Operational Events */}
         <section className="lg:col-span-5 space-y-6">
-          {/* Tactical Map Shortcut Card */}
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-outline-variant">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">map</span>
-                <h3 className="text-sm font-bold text-on-surface">Operations Map Preview</h3>
-              </div>
-              <Link
-                className="text-xs font-semibold text-primary hover:underline"
-                href="/operator/map"
-              >
-                Open Full GIS Map →
-              </Link>
-            </div>
-
-            {/* Stylized Simulated Map Preview Box */}
-            <div className="relative h-44 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden flex items-center justify-center text-slate-400">
-              <div
-                className="absolute inset-0 opacity-20 pointer-events-none"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle, #38bdf8 1px, transparent 1px), linear-gradient(to right, #0f172a 1px, transparent 1px), linear-gradient(to bottom, #0f172a 1px, transparent 1px)',
-                  backgroundSize: '20px 20px',
-                }}
-              />
-              <div className="z-10 text-center space-y-2 p-4">
-                <span className="material-symbols-outlined text-sky-400 text-3xl">
-                  location_searching
-                </span>
-                <div className="text-xs font-semibold text-slate-200">
-                  Delhi — Response Map Preview
+          {/* Critical Triage Queue */}
+          <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#262626]">
+                <div className="flex items-center gap-2">
+                  <IconRequests className="w-4 h-4 text-[#F87171]" />
+                  <h3 className="text-sm font-semibold text-[#FAFAFA]">Critical Triage Queue</h3>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333] tabular-nums">
+                    {criticalTriageQueue.length} Shown
+                  </span>
                 </div>
-                <p className="text-[11px] text-slate-400 max-w-xs">
-                  {metrics.totalRequests} Distress reports • {resources.length} Craft staged
-                </p>
                 <Link
-                  className="inline-block px-3 py-1.5 rounded bg-primary text-on-primary text-xs font-bold hover:bg-primary-container transition-colors"
-                  href="/operator/map"
+                  className="text-xs font-medium text-[#2DD4BF] hover:underline inline-flex items-center gap-1"
+                  href="/operator/requests"
                 >
-                  Launch Interactive Map
+                  <span>Full List ({metrics.totalRequests})</span>
+                  <IconChevronRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
+
+              {isLoading && requests.length === 0 ? (
+                <div className="space-y-2.5 py-2">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-16 rounded-lg bg-[#1C1C1C] animate-pulse" />
+                  ))}
+                </div>
+              ) : criticalTriageQueue.length === 0 ? (
+                <div className="p-8 text-center text-[#8A8A8A] space-y-2 border border-dashed border-[#262626] rounded-lg">
+                  <IconCheck className="w-6 h-6 text-[#4ADE80] mx-auto" />
+                  <h4 className="text-sm font-medium text-[#FAFAFA]">Triage Queue Clear</h4>
+                  <p className="text-xs max-w-xs mx-auto">
+                    No active rescue requests pending in database. New citizen distress calls appear
+                    here automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {criticalTriageQueue.map((req) => (
+                    <div
+                      key={req.id}
+                      className="p-3 rounded-lg border border-[#262626] bg-[#1C1C1C]/70 hover:bg-[#232323] transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-geist-mono text-xs font-semibold text-[#FAFAFA]">
+                            {req.id}
+                          </span>
+                          <UrgencyBadge urgency={req.urgency} />
+                          <StatusBadge status={req.status || 'PENDING'} />
+                          {req.medicalNeeds && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30 inline-flex items-center gap-1">
+                              <IconMedical className="w-3 h-3" />
+                              Medical
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#A3A3A3] line-clamp-1">
+                          {req.notes || 'No caller notes provided.'}
+                        </p>
+                        <div className="text-[11px] text-[#8A8A8A] font-geist-mono tabular-nums">
+                          <span>{req.peopleCount} pax</span> ·{' '}
+                          <span>
+                            {req.lat.toFixed(4)}, {req.lng.toFixed(4)}
+                          </span>
+                        </div>
+                      </div>
+                      <Link
+                        className="self-end sm:self-center shrink-0 px-3 py-1.5 rounded-md bg-[#141414] border border-[#333333] hover:bg-[#FAFAFA] hover:text-[#0A0A0A] text-xs font-medium text-[#FAFAFA] transition-colors"
+                        href={`/operator/requests?inspect=${encodeURIComponent(req.id)}`}
+                      >
+                        Inspect
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[#262626] flex items-center justify-between text-[11px] font-geist-mono text-[#8A8A8A]">
+              <span>Top {criticalTriageQueue.length} active non-duplicate</span>
+              <span>PostGIS Verified</span>
             </div>
           </div>
 
-          {/* Recent Operational Events Summary Card */}
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-outline-variant/30">
+          {/* Recent Operational Events Card */}
+          <div className="bg-[#141414] border border-[#262626] rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#262626]">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[18px]">radar</span>
-                <h3 className="text-sm font-bold text-on-surface">Recent Operational Events</h3>
+                <IconEvents className="w-4 h-4 text-[#2DD4BF]" />
+                <h3 className="text-sm font-semibold text-[#FAFAFA]">Recent Operational Events</h3>
               </div>
               <div className="flex items-center gap-2">
                 {dashboardData?.eventsStale && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-950/60 text-amber-300 border border-amber-600/40">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-geist-mono bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30">
                     CACHED
                   </span>
                 )}
                 <Link
-                  className="text-xs text-primary font-semibold hover:underline"
+                  className="text-xs text-[#2DD4BF] font-medium hover:underline inline-flex items-center gap-1"
                   href="/operator/events"
                 >
-                  All Events ({recentEvents.length}) →
+                  <span>All Events ({recentEvents.length})</span>
+                  <IconChevronRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>
 
             {dashboardData?.eventsError && !dashboardData?.recentEvents ? (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+              <div className="p-3 rounded-lg bg-[#F87171]/10 border border-[#F87171]/30 text-xs text-[#F87171]">
                 Failed to load operational events: {dashboardData.eventsError}
               </div>
             ) : recentEvents.length === 0 ? (
-              <p className="text-xs text-on-surface-variant italic py-3 text-center">
+              <p className="text-xs text-[#8A8A8A] py-4 text-center font-geist-mono">
                 No recent operational events recorded yet.
               </p>
             ) : (
               <div className="space-y-2">
                 {recentEvents.slice(0, 4).map((evt) => (
-                  <div
-                    className="p-2.5 rounded-lg bg-surface border border-outline-variant/30 text-xs flex items-center justify-between gap-2"
+                  <Link
+                    className="p-2.5 rounded-lg bg-[#1C1C1C]/60 hover:bg-[#232323] border border-[#262626] text-xs flex items-center justify-between gap-3 transition-colors"
+                    href="/operator/events"
                     key={evt.id}
                   >
-                    <div className="truncate">
-                      <span className="font-bold text-on-surface block truncate">{evt.type}</span>
-                      <span className="text-[10px] text-on-surface-variant font-mono truncate block">
+                    <div className="min-w-0">
+                      <span className="font-medium text-[#FAFAFA] block truncate">{evt.type}</span>
+                      <span className="text-[10px] text-[#8A8A8A] font-geist-mono truncate block">
                         {evt.entityType}: {evt.entityId}
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-on-surface-variant shrink-0">
+                    <span className="text-[10px] font-geist-mono text-[#8A8A8A] shrink-0 tabular-nums">
                       {formatRegionTime(evt.recordedAt)}
                     </span>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -758,7 +951,7 @@ export default function OperatorOverviewPage() {
         </section>
       </div>
 
-      {/* LOWER SECTION: Resource Roster & Live Status Mutation Panel */}
+      {/* LOWER SECTION: Authoritative Fleet Roster & Live Status Updates */}
       <ResourceStatusPanel
         error={resourcesError}
         isLoading={isLoading && dashboardData?.resources === null}

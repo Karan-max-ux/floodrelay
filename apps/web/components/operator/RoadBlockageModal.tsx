@@ -5,6 +5,7 @@ import type { HazardLevel } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
 import { hasPermission } from '@/lib/auth/permissions';
+import { IconClose, IconHazard, IconInfo } from './OperatorIcons';
 
 export interface RoadBlockageModalProps {
   isOpen: boolean;
@@ -70,7 +71,6 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
     const lng = parsedLng;
     const rad = parsedRad;
 
-    // Generate a simple bounding polygon from center + radius (approx metric degree offset)
     const dLat = rad / 111.0;
     const dLng = rad / (111.0 * Math.cos((lat * Math.PI) / 180));
     const polygon = [
@@ -109,38 +109,40 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
     <div
       aria-labelledby="blockage-modal-title"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 backdrop-blur-xs"
       role="dialog"
     >
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-outline-variant/20 pb-3">
+      <div className="bg-[#141414] border border-[#262626] rounded-xl w-full max-w-lg p-6 shadow-2xl space-y-4 text-[#FAFAFA]">
+        <div className="flex items-center justify-between border-b border-[#262626] pb-3">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-rose-600">block</span>
-            <h3 className="font-bold text-base text-on-surface" id="blockage-modal-title">
+            <IconHazard className="w-4 h-4 text-[#F87171]" />
+            <h3 className="font-semibold text-sm text-[#FAFAFA]" id="blockage-modal-title">
               Register Road Network Hazard / Blockage
             </h3>
           </div>
           <button
-            className="p-1 rounded text-on-surface-variant hover:text-on-surface"
+            aria-label="Close modal"
+            className="p-1.5 rounded-md text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C] transition-colors"
             onClick={onClose}
             type="button"
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
+            <IconClose className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-on-surface-variant">
+        <p className="text-xs text-[#A3A3A3] leading-relaxed">
           Mark a flood-impeded or fully submerged road segment. Road vehicles under OSRM will
-          reroute around this hazard zone, triggering local replans for affected assignments.
+          reroute around this hazard zone, triggering local replan scope checks for affected
+          assignments.
         </p>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-on-surface" htmlFor="zoneName">
+            <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="zoneName">
               Zone Identifier / Location Name
             </label>
             <input
-              className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-2 focus:ring-primary placeholder:text-outline"
+              className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
               id="zoneName"
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Old Railway Bridge Approach Road Inundated"
@@ -152,11 +154,11 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-on-surface" htmlFor="hazardSeverity">
+              <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="hazardSeverity">
                 Hazard Severity
               </label>
               <select
-                className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs font-semibold text-on-surface focus:ring-2 focus:ring-primary"
+                className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-medium text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40"
                 id="hazardSeverity"
                 onChange={(e) => setSeverity(e.target.value as HazardLevel)}
                 value={severity}
@@ -168,11 +170,11 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-on-surface" htmlFor="hazardRadius">
+              <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="hazardRadius">
                 Buffer Radius (km) [0.05 - 20]
               </label>
               <input
-                className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs font-mono text-on-surface focus:ring-2 focus:ring-primary"
+                className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-geist-mono text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40"
                 id="hazardRadius"
                 max="20"
                 min="0.05"
@@ -185,13 +187,13 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 font-mono">
+          <div className="grid grid-cols-2 gap-3 font-geist-mono">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-on-surface" htmlFor="hazardLat">
+              <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="hazardLat">
                 Latitude [-90° to 90°]
               </label>
               <input
-                className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-2 focus:ring-primary"
+                className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
                 id="hazardLat"
                 max="90"
                 min="-90"
@@ -205,11 +207,11 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-on-surface" htmlFor="hazardLng">
+              <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="hazardLng">
                 Longitude [-180° to 180°]
               </label>
               <input
-                className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-2 focus:ring-primary"
+                className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
                 id="hazardLng"
                 max="180"
                 min="-180"
@@ -224,11 +226,11 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-on-surface" htmlFor="hazardReason">
+            <label className="text-xs font-medium text-[#A3A3A3]" htmlFor="hazardReason">
               Incident Reason / Field Telemetry
             </label>
             <input
-              className="w-full h-10 px-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface focus:ring-2 focus:ring-primary placeholder:text-outline"
+              className="w-full h-9 px-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs text-[#FAFAFA] focus:outline-none focus:border-[#FAFAFA]/40 placeholder:text-[#8A8A8A]"
               id="hazardReason"
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Delhi Police barricade placed due to 1.2 m water crest"
@@ -237,67 +239,62 @@ export function RoadBlockageModal({ isOpen, onClose, onZoneCreated }: RoadBlocka
             />
           </div>
 
-          {/* Approximate Hazard Perimeter Notice */}
-          <div className="p-3 bg-surface-container rounded-lg border border-outline-variant/40 text-[11px] text-on-surface-variant flex items-start gap-2">
-            <span className="material-symbols-outlined text-sm text-primary shrink-0 mt-0.5">
-              info
-            </span>
+          <div className="p-3 bg-[#1C1C1C] rounded-lg border border-[#262626] text-[11px] text-[#A3A3A3] flex items-start gap-2">
+            <IconInfo className="w-4 h-4 text-[#2DD4BF] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Approximate Hazard Perimeter:</strong> The generated polygon is an approximate
-              circular-bounding boundary centered at the input coordinates. It does not represent
-              independently surveyed or field-sensor-verified flooded road boundaries.
+              <strong className="text-[#FAFAFA]">Approximate Hazard Perimeter:</strong> The
+              generated polygon is an approximate circular-bounding boundary centered at the input
+              coordinates. It does not represent independently surveyed or field-sensor-verified
+              flooded road boundaries.
             </p>
           </div>
 
-          {/* Deliberate Confirmation Checkbox */}
           <div className="pt-1">
             <label
-              className="flex items-start gap-2 text-xs text-on-surface cursor-pointer select-none"
+              className="flex items-start gap-2 text-xs text-[#FAFAFA] cursor-pointer select-none"
               htmlFor="hazardConfirmation"
             >
               <input
                 checked={confirmed}
-                className="mt-0.5 rounded text-rose-600 focus:ring-0 w-4 h-4 bg-surface border-outline-variant cursor-pointer"
+                className="mt-0.5 rounded w-4 h-4 bg-[#1C1C1C] border border-[#333333] accent-[#F87171] cursor-pointer"
                 id="hazardConfirmation"
                 onChange={(e) => setConfirmed(e.target.checked)}
                 type="checkbox"
               />
-              <span className="font-medium">
+              <span className="font-medium text-[#A3A3A3]">
                 I confirm these coordinates represent a reported road blockage or surge hazard.
               </span>
             </label>
           </div>
 
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-800 dark:text-rose-300">
+            <div className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171]">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-800 dark:text-emerald-300">
+            <div className="p-3 bg-[#4ADE80]/10 border border-[#4ADE80]/30 rounded-lg text-xs text-[#4ADE80]">
               {success}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/20">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#262626]">
             <button
-              className="px-4 py-2 rounded-lg border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-variant transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-[#1C1C1C] border border-[#262626] text-xs font-medium text-[#A3A3A3] hover:text-[#FAFAFA] hover:bg-[#232323] transition-colors"
               onClick={onClose}
               type="button"
             >
               Cancel
             </button>
             <button
-              className="px-4 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm"
+              className="px-4 py-2 rounded-lg bg-[#F87171] text-[#0A0A0A] text-xs font-semibold hover:bg-[#FCA5A5] transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
               disabled={isSubmitting || !isFormValid}
               type="submit"
             >
               {isSubmitting ? (
                 <>
-                  <span className="material-symbols-outlined animate-spin text-sm">
-                    progress_activity
-                  </span>
+                  <span className="w-3.5 h-3.5 border-2 border-[#0A0A0A]/30 border-t-[#0A0A0A] rounded-full animate-spin" />
                   <span>Registering...</span>
                 </>
               ) : (

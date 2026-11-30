@@ -7,6 +7,15 @@ import type {
   OperationalEventType,
   EventProcessingStatus,
 } from '@/lib/api/types';
+import {
+  IconCheck,
+  IconChevronRight,
+  IconEvents,
+  IconHazard,
+  IconInfo,
+  IconRequests,
+  IconUnlock,
+} from './OperatorIcons';
 
 export interface OperationalEventCardProps {
   event: OperationalEvent;
@@ -26,56 +35,55 @@ export function OperationalEventCard({
 
   const getEventTypeMeta = (
     type: OperationalEventType,
-  ): { label: string; icon: string; badgeClass: string } => {
+  ): { label: string; icon: React.ReactNode; badgeClass: string } => {
     switch (type) {
       case 'REQUEST_CREATED':
         return {
           label: 'New Request Created',
-          icon: 'emergency',
-          badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
+          icon: <IconRequests className="w-4 h-4" />,
+          badgeClass: 'bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30',
         };
       case 'REQUEST_FLAGGED_DUPLICATE':
         return {
           label: 'Duplicate Flagged',
-          icon: 'content_copy',
-          badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
+          icon: <IconInfo className="w-4 h-4" />,
+          badgeClass: 'bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30',
         };
       case 'REQUEST_CANCELLED':
         return {
           label: 'Request Cancelled',
-          icon: 'cancel',
-          badgeClass: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300',
+          icon: <IconInfo className="w-4 h-4" />,
+          badgeClass: 'bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333]',
         };
       case 'RESOURCE_OFFLINE':
         return {
           label: 'Resource Offline',
-          icon: 'warning',
-          badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300',
+          icon: <IconInfo className="w-4 h-4" />,
+          badgeClass: 'bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30',
         };
       case 'RESOURCE_AVAILABLE':
         return {
           label: 'Resource Available',
-          icon: 'check_circle',
-          badgeClass:
-            'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
+          icon: <IconCheck className="w-4 h-4" />,
+          badgeClass: 'bg-[#4ADE80]/10 text-[#4ADE80] border border-[#4ADE80]/30',
         };
       case 'ROAD_BLOCKED':
         return {
           label: 'Road Hazard Blocked',
-          icon: 'block',
-          badgeClass: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+          icon: <IconHazard className="w-4 h-4" />,
+          badgeClass: 'bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30',
         };
       case 'ROAD_REOPENED':
         return {
           label: 'Road Hazard Cleared',
-          icon: 'lock_open',
-          badgeClass: 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300',
+          icon: <IconUnlock className="w-4 h-4" />,
+          badgeClass: 'bg-[#2DD4BF]/10 text-[#2DD4BF] border border-[#2DD4BF]/30',
         };
       default:
         return {
           label: type,
-          icon: 'info',
-          badgeClass: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300',
+          icon: <IconEvents className="w-4 h-4" />,
+          badgeClass: 'bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333]',
         };
     }
   };
@@ -84,25 +92,25 @@ export function OperationalEventCard({
     switch (status) {
       case 'RECORDED':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium bg-[#1C1C1C] text-[#A3A3A3] border border-[#333333]">
             RECORDED
           </span>
         );
       case 'SCOPE_IDENTIFIED':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30">
             SCOPE IDENTIFIED
           </span>
         );
       case 'AWAITING_REPAIR':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30">
             AWAITING REPAIR
           </span>
         );
       case 'FAILED':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">
+          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30">
             FAILED
           </span>
         );
@@ -113,7 +121,6 @@ export function OperationalEventCard({
 
   const meta = getEventTypeMeta(event.type);
 
-  // Generate readable summary preview from payload
   const renderSummary = () => {
     const payload = event.payload || {};
     if (event.type === 'RESOURCE_OFFLINE' || event.type === 'RESOURCE_AVAILABLE') {
@@ -130,7 +137,7 @@ export function OperationalEventCard({
     if (event.type === 'REQUEST_CREATED') {
       const people = payload.peopleCount ? `${payload.peopleCount} passengers` : '';
       const urgency = payload.urgency ? `Priority: ${payload.urgency}` : '';
-      return [people, urgency].filter(Boolean).join(' • ') || `Target: ${event.entityId}`;
+      return [people, urgency].filter(Boolean).join(' · ') || `Target: ${event.entityId}`;
     }
     if (event.type === 'REQUEST_FLAGGED_DUPLICATE') {
       const orig = payload.duplicateOfId
@@ -143,39 +150,47 @@ export function OperationalEventCard({
 
   return (
     <div
-      className={`p-4 rounded-xl border transition-all text-left bg-surface-container-lowest ${
+      className={`p-4 rounded-xl border transition-all text-left bg-[#141414] flex flex-col justify-between ${
         isSelected
-          ? 'border-primary ring-2 ring-primary/20 shadow-sm'
-          : 'border-outline-variant hover:border-outline hover:shadow-xs'
+          ? 'border-[#2DD4BF] ring-1 ring-[#2DD4BF]/30'
+          : 'border-[#262626] hover:border-[#333333]'
       }`}
       data-testid={`event-card-${event.id}`}
     >
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="flex items-center gap-2">
-          <span className={`p-1.5 rounded-lg flex items-center justify-center ${meta.badgeClass}`}>
-            <span className="material-symbols-outlined text-[18px]">{meta.icon}</span>
-          </span>
-          <div>
-            <span className="text-sm font-bold text-on-surface block leading-tight">
-              {meta.label}
+      <div>
+        <div className="flex items-start justify-between gap-3 mb-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`p-1.5 rounded-lg flex items-center justify-center shrink-0 ${meta.badgeClass}`}
+            >
+              {meta.icon}
             </span>
-            <span className="text-[11px] font-mono text-on-surface-variant">ID: {event.id}</span>
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-[#FAFAFA] block leading-tight truncate">
+                {meta.label}
+              </span>
+              <span className="text-[11px] font-geist-mono text-[#8A8A8A] truncate block">
+                ID: {event.id}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            {getStatusBadge(event.processingStatus)}
+            <span className="text-[10px] font-geist-mono text-[#8A8A8A] tabular-nums">
+              {formatTimestamp(event.recordedAt || event.occurredAt)}
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1">
-          {getStatusBadge(event.processingStatus)}
-          <span className="text-[10px] font-mono text-on-surface-variant">
-            {formatTimestamp(event.recordedAt || event.occurredAt)}
-          </span>
-        </div>
+        <p className="text-xs text-[#A3A3A3] mb-3 line-clamp-2 leading-relaxed">
+          {renderSummary()}
+        </p>
       </div>
 
-      <p className="text-xs text-on-surface mb-3 line-clamp-2">{renderSummary()}</p>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/15 text-[11px] font-mono text-on-surface-variant">
-        <div className="flex items-center gap-2">
-          <span className="bg-surface-container px-2 py-0.5 rounded font-bold text-on-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#262626] text-[11px] font-geist-mono text-[#8A8A8A]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="bg-[#1C1C1C] border border-[#262626] px-2 py-0.5 rounded font-medium text-[#FAFAFA] truncate max-w-[180px]">
             {event.entityType}: {event.entityId}
           </span>
           <span>Actor: {event.actorType}</span>
@@ -183,12 +198,12 @@ export function OperationalEventCard({
 
         {onSelect && (
           <button
-            className="text-primary hover:underline font-semibold flex items-center gap-0.5"
+            className="text-[#2DD4BF] hover:underline font-medium inline-flex items-center gap-0.5 shrink-0"
             onClick={() => onSelect(event)}
             type="button"
           >
             <span>View Impact</span>
-            <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+            <IconChevronRight className="w-3.5 h-3.5" />
           </button>
         )}
       </div>

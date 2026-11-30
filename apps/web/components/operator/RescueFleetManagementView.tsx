@@ -534,7 +534,7 @@ export function RescueFleetManagementView({
   return (
     <div className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#1E3A5F] pb-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#262626] pb-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#0066CC]/20 border border-[#0066CC]/40 text-blue-300 text-xs font-mono font-bold uppercase mb-2">
             <span className="material-symbols-outlined text-[14px]">directions_boat</span>
@@ -602,7 +602,7 @@ export function RescueFleetManagementView({
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-3.5 space-y-1">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 space-y-1">
           <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
             Total Fleet
           </span>
@@ -614,7 +614,7 @@ export function RescueFleetManagementView({
           </div>
         </div>
 
-        <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-3.5 space-y-1">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 space-y-1">
           <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-wider">
             Available (Ready)
           </span>
@@ -622,7 +622,7 @@ export function RescueFleetManagementView({
           <div className="text-[10px] text-slate-400">Ready for dispatch</div>
         </div>
 
-        <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-3.5 space-y-1">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 space-y-1">
           <span className="text-[11px] font-mono text-blue-400 uppercase tracking-wider">
             In-Mission
           </span>
@@ -632,7 +632,7 @@ export function RescueFleetManagementView({
           <div className="text-[10px] text-slate-400">Assigned / En Route</div>
         </div>
 
-        <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-3.5 space-y-1">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 space-y-1">
           <span className="text-[11px] font-mono text-rose-400 uppercase tracking-wider">
             Offline / Maint
           </span>
@@ -642,7 +642,7 @@ export function RescueFleetManagementView({
           <div className="text-[10px] text-slate-400">Unavailable for tasks</div>
         </div>
 
-        <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-3.5 space-y-1">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 space-y-1">
           <span className="text-[11px] font-mono text-purple-400 uppercase tracking-wider">
             Access Tier
           </span>
@@ -660,11 +660,11 @@ export function RescueFleetManagementView({
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex border-b border-[#1E3A5F] gap-2">
+      <div className="flex border-b border-[#262626] gap-2">
         <button
           className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-colors flex items-center gap-1.5 ${
             activeTab === 'roster'
-              ? 'bg-[#1E3A5F] text-white border-t border-x border-[#2E5A8F]'
+              ? 'bg-[#262626] text-white border-t border-x border-[#2E5A8F]'
               : 'text-slate-400 hover:text-white hover:bg-white/5'
           }`}
           onClick={() => setActiveTab('roster')}
@@ -679,7 +679,7 @@ export function RescueFleetManagementView({
           <button
             className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-colors flex items-center gap-1.5 ${
               activeTab === 'add'
-                ? 'bg-[#1E3A5F] text-white border-t border-x border-[#2E5A8F]'
+                ? 'bg-[#262626] text-white border-t border-x border-[#2E5A8F]'
                 : 'text-slate-400 hover:text-white hover:bg-white/5'
             }`}
             onClick={() => setActiveTab('add')}
@@ -695,7 +695,7 @@ export function RescueFleetManagementView({
           <button
             className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition-colors flex items-center gap-1.5 ${
               activeTab === 'status'
-                ? 'bg-[#1E3A5F] text-white border-t border-x border-[#2E5A8F]'
+                ? 'bg-[#262626] text-white border-t border-x border-[#2E5A8F]'
                 : 'text-slate-400 hover:text-white hover:bg-white/5'
             }`}
             onClick={() => setActiveTab('status')}
@@ -711,7 +711,7 @@ export function RescueFleetManagementView({
       {/* TAB A — FLEET ROSTER */}
       {activeTab === 'roster' && (
         <div
-          className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-5 space-y-4 shadow-sm"
+          className="bg-[#141414] border border-[#262626] rounded-xl p-5 space-y-4 shadow-sm"
           data-testid="fleet-roster-view"
         >
           {/* Search & Filters */}
@@ -726,7 +726,7 @@ export function RescueFleetManagementView({
               <div className="relative">
                 <input
                   id="fleet-search"
-                  className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter by name, ID, or model..."
                   type="text"
@@ -747,7 +747,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="type-filter"
-                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#262626] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setTypeFilter(e.target.value)}
                 value={typeFilter}
               >
@@ -768,7 +768,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="status-filter"
-                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#262626] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setStatusFilter(e.target.value)}
                 value={statusFilter}
               >
@@ -790,7 +790,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="provenance-filter"
-                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#071829] border border-[#262626] text-xs text-slate-200 focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setProvenanceFilter(e.target.value)}
                 value={provenanceFilter}
               >
@@ -810,7 +810,7 @@ export function RescueFleetManagementView({
               <span>Loading authoritative rescue fleet roster...</span>
             </div>
           ) : filteredResources.length === 0 ? (
-            <div className="py-16 text-center text-slate-400 font-mono text-xs border border-dashed border-[#1E3A5F] rounded-xl space-y-2">
+            <div className="py-16 text-center text-slate-400 font-mono text-xs border border-dashed border-[#262626] rounded-xl space-y-2">
               <span className="material-symbols-outlined text-2xl text-slate-500">
                 directions_boat
               </span>
@@ -829,7 +829,7 @@ export function RescueFleetManagementView({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-[#1E3A5F] text-slate-400 font-mono text-[11px]">
+                  <tr className="border-b border-[#262626] text-slate-400 font-mono text-[11px]">
                     <th className="pb-3 font-semibold">Vehicle ID & Name</th>
                     <th className="pb-3 font-semibold">Type</th>
                     <th className="pb-3 font-semibold">Capacity</th>
@@ -841,7 +841,7 @@ export function RescueFleetManagementView({
                     <th className="pb-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E3A5F]/40 font-mono text-xs">
+                <tbody className="divide-y divide-[#262626]/40 font-mono text-xs">
                   {filteredResources.map((res) => {
                     const isSimulated = res.source === 'SIMULATED';
                     return (
@@ -945,7 +945,7 @@ export function RescueFleetManagementView({
                               )}
                               {canManageResources && (
                                 <button
-                                  className="px-2 py-1 rounded bg-[#071829] hover:bg-[#1E3A5F] text-blue-300 border border-[#1E3A5F] text-[11px] font-semibold transition-colors"
+                                  className="px-2 py-1 rounded bg-[#071829] hover:bg-[#262626] text-blue-300 border border-[#262626] text-[11px] font-semibold transition-colors"
                                   onClick={() => handleOpenEdit(res)}
                                   type="button"
                                   data-testid={`edit-btn-${res.id}`}
@@ -982,10 +982,10 @@ export function RescueFleetManagementView({
       {/* TAB B — ADD NEW VEHICLE */}
       {activeTab === 'add' && (
         <div
-          className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-6 space-y-6 shadow-sm"
+          className="bg-[#141414] border border-[#262626] rounded-xl p-6 space-y-6 shadow-sm"
           data-testid="add-vehicle-form"
         >
-          <div className="flex items-center justify-between border-b border-[#1E3A5F] pb-3">
+          <div className="flex items-center justify-between border-b border-[#262626] pb-3">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-lg">add_circle</span>
@@ -1049,7 +1049,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="vehicle-model"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setAddModelId(e.target.value)}
                 value={addModelId}
                 required
@@ -1080,7 +1080,7 @@ export function RescueFleetManagementView({
               </label>
               <input
                 id="vehicle-name"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setAddCustomName(e.target.value)}
                 placeholder="e.g. Engine 42 High-Water Unit"
                 type="text"
@@ -1092,7 +1092,7 @@ export function RescueFleetManagementView({
             </div>
 
             {/* Field 2: Vehicle Identification */}
-            <div className="space-y-3 bg-[#071829] border border-[#1E3A5F] rounded-xl p-4">
+            <div className="space-y-3 bg-[#071829] border border-[#262626] rounded-xl p-4">
               <label className="block text-xs font-semibold text-slate-200">
                 2. Vehicle Identification (Resource ID)
               </label>
@@ -1129,7 +1129,7 @@ export function RescueFleetManagementView({
               ) : (
                 <div className="space-y-1">
                   <input
-                    className="w-full h-10 px-3 rounded-lg bg-[#0A2540] border border-[#1E3A5F] text-xs font-mono text-cyan-300 placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#141414] border border-[#262626] text-xs font-mono text-cyan-300 placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => setAddCustomId(e.target.value)}
                     placeholder="e.g. res-delhi-boat-003"
                     required={addIdMode === 'custom'}
@@ -1155,7 +1155,7 @@ export function RescueFleetManagementView({
                 </label>
                 <input
                   id="add-capacity"
-                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                   min={1}
                   max={100}
                   onChange={(e) => setAddCapacity(e.target.value)}
@@ -1171,7 +1171,7 @@ export function RescueFleetManagementView({
                 </label>
                 <input
                   id="add-speed"
-                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                   min={1}
                   max={300}
                   step="any"
@@ -1184,7 +1184,7 @@ export function RescueFleetManagementView({
             </div>
 
             {/* Field 5: Location */}
-            <div className="space-y-3 bg-[#071829] border border-[#1E3A5F] rounded-xl p-4">
+            <div className="space-y-3 bg-[#071829] border border-[#262626] rounded-xl p-4">
               <label className="block text-xs font-semibold text-slate-200">
                 5. Vehicle Base / Staging Location (Delhi NCR Service Area)
               </label>
@@ -1215,7 +1215,7 @@ export function RescueFleetManagementView({
               {addLocationMode === 'depot' ? (
                 <div className="space-y-2">
                   <select
-                    className="w-full h-10 px-3 rounded-lg bg-[#0A2540] border border-[#1E3A5F] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#141414] border border-[#262626] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => handleAddDepotChange(e.target.value)}
                     value={addSelectedDepotId}
                   >
@@ -1237,7 +1237,7 @@ export function RescueFleetManagementView({
                 <div className="space-y-1">
                   <span className="text-[10px] text-slate-400 font-mono">Latitude</span>
                   <input
-                    className="w-full h-9 px-3 rounded-lg bg-[#0A2540] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-9 px-3 rounded-lg bg-[#141414] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => setAddLat(e.target.value)}
                     placeholder="28.668"
                     required
@@ -1249,7 +1249,7 @@ export function RescueFleetManagementView({
                 <div className="space-y-1">
                   <span className="text-[10px] text-slate-400 font-mono">Longitude</span>
                   <input
-                    className="w-full h-9 px-3 rounded-lg bg-[#0A2540] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-9 px-3 rounded-lg bg-[#141414] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => setAddLng(e.target.value)}
                     placeholder="77.232"
                     required
@@ -1280,7 +1280,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="add-status"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setAddStatus(e.target.value as 'OFFLINE' | 'MAINTENANCE')}
                 value={addStatus}
               >
@@ -1305,7 +1305,7 @@ export function RescueFleetManagementView({
               </div>
               <textarea
                 id="add-notes"
-                className="w-full h-20 p-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary resize-none"
+                className="w-full h-20 p-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary resize-none"
                 maxLength={500}
                 onChange={(e) => setAddNotes(e.target.value)}
                 placeholder="e.g. Equipped with high-output flood water bilge pump and 12 PFDs."
@@ -1313,7 +1313,7 @@ export function RescueFleetManagementView({
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-[#1E3A5F]">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[#262626]">
               <button
                 className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors"
                 onClick={() => setActiveTab('roster')}
@@ -1349,10 +1349,10 @@ export function RescueFleetManagementView({
       {/* TAB C — UPDATE VEHICLE STATUS */}
       {activeTab === 'status' && (
         <div
-          className="bg-[#0A2540] border border-[#1E3A5F] rounded-xl p-6 space-y-6 shadow-sm"
+          className="bg-[#141414] border border-[#262626] rounded-xl p-6 space-y-6 shadow-sm"
           data-testid="status-update-view"
         >
-          <div className="flex items-center justify-between border-b border-[#1E3A5F] pb-3">
+          <div className="flex items-center justify-between border-b border-[#262626] pb-3">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-lg">
@@ -1399,7 +1399,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="status-res-select"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setStatusSelectedResId(e.target.value)}
                 required
                 value={statusSelectedResId}
@@ -1414,7 +1414,7 @@ export function RescueFleetManagementView({
             </div>
 
             {selectedVehicleForStatusDetails && (
-              <div className="bg-[#071829] border border-[#1E3A5F] rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="bg-[#071829] border border-[#262626] rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-400 font-mono block">Vehicle ID</span>
                   <span className="font-mono font-bold text-white">
@@ -1479,7 +1479,7 @@ export function RescueFleetManagementView({
               </label>
               <select
                 id="target-status"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-semibold text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) =>
                   setStatusTarget(e.target.value as 'AVAILABLE' | 'MAINTENANCE' | 'OFFLINE')
                 }
@@ -1510,7 +1510,7 @@ export function RescueFleetManagementView({
               </label>
               <input
                 id="status-reason"
-                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
+                className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary"
                 onChange={(e) => setStatusReason(e.target.value)}
                 placeholder="e.g. Pre-flight engine check complete; certified operational."
                 required
@@ -1536,7 +1536,7 @@ export function RescueFleetManagementView({
               </label>
             </div>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-[#1E3A5F]">
+            <div className="flex justify-end gap-3 pt-3 border-t border-[#262626]">
               <button
                 className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors"
                 onClick={() => setActiveTab('roster')}
@@ -1577,8 +1577,8 @@ export function RescueFleetManagementView({
           className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in"
           role="dialog"
         >
-          <div className="bg-[#0A2540] border border-[#1E3A5F] rounded-2xl w-full max-w-xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#1E3A5F] pb-3">
+          <div className="bg-[#141414] border border-[#262626] rounded-2xl w-full max-w-xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
               <div>
                 <h3
                   className="font-bold text-base text-white flex items-center gap-2"
@@ -1617,7 +1617,7 @@ export function RescueFleetManagementView({
                 </label>
                 <input
                   id="edit-name"
-                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                   onChange={(e) => setEditName(e.target.value)}
                   required
                   type="text"
@@ -1631,7 +1631,7 @@ export function RescueFleetManagementView({
                 </label>
                 <select
                   id="edit-model"
-                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                  className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                   onChange={(e) => setEditModelId(e.target.value)}
                   value={editModelId}
                 >
@@ -1651,7 +1651,7 @@ export function RescueFleetManagementView({
                   </label>
                   <input
                     id="edit-cap"
-                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     min={1}
                     max={100}
                     onChange={(e) => setEditCapacity(e.target.value)}
@@ -1667,7 +1667,7 @@ export function RescueFleetManagementView({
                   </label>
                   <input
                     id="edit-speed"
-                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     min={1}
                     max={300}
                     step="any"
@@ -1686,7 +1686,7 @@ export function RescueFleetManagementView({
                   </label>
                   <input
                     id="edit-lat"
-                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => setEditLat(e.target.value)}
                     required
                     step="any"
@@ -1701,7 +1701,7 @@ export function RescueFleetManagementView({
                   </label>
                   <input
                     id="edit-lng"
-                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    className="w-full h-10 px-3 rounded-lg bg-[#071829] border border-[#262626] text-xs font-mono text-white focus:outline-hidden focus:ring-1 focus:ring-primary"
                     onChange={(e) => setEditLng(e.target.value)}
                     required
                     step="any"
@@ -1717,14 +1717,14 @@ export function RescueFleetManagementView({
                 </label>
                 <textarea
                   id="edit-notes"
-                  className="w-full h-16 p-2.5 rounded-lg bg-[#071829] border border-[#1E3A5F] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary resize-none"
+                  className="w-full h-16 p-2.5 rounded-lg bg-[#071829] border border-[#262626] text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-1 focus:ring-primary resize-none"
                   maxLength={500}
                   onChange={(e) => setEditNotes(e.target.value)}
                   value={editNotes}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#1E3A5F]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors"
                   onClick={() => setEditingResource(null)}
