@@ -9,6 +9,7 @@ import {
   type RouteMode,
   formatDistanceKm,
   formatDurationMinutes,
+  formatUnservedReason,
 } from './routeDisplay';
 import { formatRegionDateTime } from '@/lib/region';
 import { UrgencyBadge } from '@/components/ui/UrgencyBadge';
@@ -17,6 +18,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 export interface MapInspectorDrawerProps {
   selectedEntity: SelectedMapEntity;
   onClose: () => void;
+  selectedResourceId?: string | null;
+  onSelectResource?: (resourceId: string | null) => void;
   assignedRoute?: ResourceRoute | null;
   assignedResourceName?: string | null;
   assignedResourceType?: string | null;
@@ -24,11 +27,15 @@ export interface MapInspectorDrawerProps {
   routeMode?: RouteMode;
   onPlanAssignment?: () => Promise<void> | void;
   isPlanningAssignment?: boolean;
+  planningError?: { reason: string; message?: string } | null;
+  hasPlannedRoute?: boolean;
 }
 
 export function MapInspectorDrawer({
   selectedEntity,
   onClose,
+  selectedResourceId,
+  onSelectResource,
   assignedRoute,
   assignedResourceName,
   assignedResourceType,
@@ -36,7 +43,13 @@ export function MapInspectorDrawer({
   routeMode = 'ROAD',
   onPlanAssignment,
   isPlanningAssignment = false,
+  planningError,
+  hasPlannedRoute,
 }: MapInspectorDrawerProps) {
+  const isRouteAssigned = Boolean(
+    assignedRoute && (hasPlannedRoute !== undefined ? hasPlannedRoute : true),
+  );
+
   if (!selectedEntity) {
     return (
       <div className="p-8 text-center text-on-surface-variant text-xs space-y-2 my-auto">
@@ -91,8 +104,11 @@ export function MapInspectorDrawer({
           </div>
 
           {/* Assigned Mission Status & Route Telemetry */}
-          {assignedRoute ? (
-            <div className="p-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-slate-800 dark:text-slate-100 space-y-2">
+          {isRouteAssigned && assignedRoute ? (
+            <div
+              className="p-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-slate-800 dark:text-slate-100 space-y-2"
+              data-testid="active-route-card"
+            >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
@@ -137,16 +153,74 @@ export function MapInspectorDrawer({
                   </span>
                 </div>
               </div>
+
+              {onSelectResource && (
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onSelectResource(null)}
+                    className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                    title="Deselect this resource and hide its route"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">close</span>
+                    Deselect resource
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : planningError ? (
+            <div
+              className="p-3 rounded-lg bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 space-y-1.5"
+              data-testid="planning-error-notice"
+            >
+              <div className="flex items-center gap-1.5 font-bold text-[11px] text-rose-800 dark:text-rose-200">
+                <span className="material-symbols-outlined text-[16px] text-rose-600 dark:text-rose-400">
+                  error
+                </span>
+                <span>Resource Assignment Unavailable</span>
+              </div>
+              <p className="text-[11px] text-rose-900/90 dark:text-rose-300/90 leading-relaxed">
+                {formatUnservedReason(planningError.reason, planningError.message)}
+              </p>
+              <div className="font-mono text-[10px] text-rose-700/80 dark:text-rose-400/80">
+                Constraint: {planningError.reason}
+              </div>
+            </div>
+          ) : selectedResourceId ? (
+            <div
+              className="p-3 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2.5"
+              data-testid="no-route-available-notice"
+            >
+              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
+                wrong_location
+              </span>
+              <div className="space-y-0.5">
+                <div className="font-bold text-[11px] text-amber-800 dark:text-amber-200">
+                  No route available for this request and resource.
+                </div>
+                <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                  The selected resource ({assignedResourceName || selectedResourceId}) has no active
+                  rescue route connecting to ticket {selectedEntity.item.id}.
+                </div>
+              </div>
             </div>
           ) : (
-            <div className="p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2">
-              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
-                info
+            <div
+              className="p-3 rounded-lg bg-teal-50/90 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-100 flex items-start gap-2.5"
+              data-testid="no-route-assigned-prompt"
+            >
+              <span className="material-symbols-outlined text-teal-600 dark:text-teal-400 text-base shrink-0 mt-0.5">
+                assignment
               </span>
-              <span className="text-[11px] leading-tight">
-                No active route assignment serving this incident. Click{' '}
-                <strong>Plan Assignment</strong> below to calculate rescue mission.
-              </span>
+              <div className="space-y-0.5">
+                <div className="font-bold text-[11px] text-teal-800 dark:text-teal-200">
+                  No rescue route assigned yet
+                </div>
+                <div className="text-[10px] text-teal-700/80 dark:text-teal-300/80">
+                  No route assigned to this request yet. Click Plan Assignment below to calculate
+                  rescue mission.
+                </div>
+              </div>
             </div>
           )}
 
@@ -348,22 +422,35 @@ export function MapInspectorDrawer({
               disabled={isPlanningAssignment}
               className="w-full py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-teal-900 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[16px]">assignment</span>
-              <span>{isPlanningAssignment ? 'Generating Mission Plan...' : 'Plan Assignment'}</span>
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  isPlanningAssignment ? 'animate-spin' : ''
+                }`}
+              >
+                {isPlanningAssignment
+                  ? 'progress_activity'
+                  : isRouteAssigned
+                    ? 'autorenew'
+                    : 'assignment'}
+              </span>
+              <span>
+                {isPlanningAssignment
+                  ? 'Generating Mission Plan...'
+                  : isRouteAssigned
+                    ? 'Re-plan Assignment'
+                    : 'Plan Assignment'}
+              </span>
             </button>
-          ) : null}
+          ) : (
+            <Link
+              href="/operator/assignments"
+              className="w-full py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+            >
+              <span className="material-symbols-outlined text-[16px]">assignment</span>
+              <span>Plan Assignment</span>
+            </Link>
+          )}
 
-          <Link
-            href="/operator/assignments"
-            className={`w-full rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm ${
-              onPlanAssignment
-                ? 'py-2 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                : 'py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">assignment</span>
-            <span>Plan Assignment</span>
-          </Link>
           <p className="text-[11px] text-on-surface-variant leading-relaxed">
             Plans are proposed on the Assignments page and must be reviewed and committed by an
             operator.

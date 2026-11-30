@@ -2,13 +2,14 @@
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import type { UrgencyLevel } from '@floodrelay/shared';
+import type { UrgencyLevel, ResourceType } from '@floodrelay/shared';
 import { apiClient } from '@/lib/api/client';
 import type { AssignmentRecord } from '@/lib/api/types';
 import LeafletMapWrapper from '@/components/operator/map/LeafletMapWrapper';
 import type { MapLayers, StagedAsset } from '@/components/operator/map/LeafletMapCanvas';
 import {
   extractRepairStops,
+  findRouteForRequestAndResource,
   formatDistanceKm,
   formatDurationMinutes,
   getRouteDisplayMetrics,
@@ -18,6 +19,12 @@ import {
   type RouteMode,
 } from '@/components/operator/map/routeDisplay';
 import { MapInspectorDrawer } from '@/components/operator/map/MapInspectorDrawer';
+import { PointToPointRoutePlanner } from '@/components/operator/map/PointToPointRoutePlanner';
+import {
+  buildRoutePoints,
+  resolvePointToPointRoute,
+  type PointToPointRoute,
+} from '@/components/operator/map/pointToPointRouting';
 import { useLiveRequests } from '@/hooks/useLiveRequests';
 import { useLiveAssignments } from '@/hooks/useLiveAssignments';
 import { useFloodForecast } from '@/hooks/useFloodForecast';
@@ -173,73 +180,148 @@ function OperatorMapContent() {
 
   const searchParams = useSearchParams();
   const requestedId = searchParams.get('requestId');
-  const { selectedEntity, setSelectedEntity } = useMapSelection({ requests, requestedId });
+  const { selectedEntity, setSelectedEntity, selectedResourceId, setSelectedResourceId } =
+    useMapSelection({ requests, requestedId });
 
-  // Auto-associate assignment when an incident request is selected
+  // Planning error status and planned route state for the selected request
+  const [planningError, setPlanningError] = useState<{
+    requestId: string;
+    reason: string;
+    message?: string;
+  } | null>(null);
+  const [hasPlannedRoute, setHasPlannedRoute] = useState<boolean>(false);
+
+  // Point-to-Point Route Planner state
+  const [p2pStartId, setP2pStartId] = useState<string>('');
+  const [p2pDestId, setP2pDestId] = useState<string>('');
+  const [activeP2pRoute, setActiveP2pRoute] = useState<PointToPointRoute | null>(null);
+  const [p2pError, setP2pError] = useState<string | null>(null);
+  const [isCalculatingP2p, setIsCalculatingP2p] = useState<boolean>(false);
+
+  // Clear active route and planning error whenever selected entity changes
   useEffect(() => {
-    if (!selectedEntity || selectedEntity.type !== 'incident') return;
-    const reqId = selectedEntity.item.id;
-
-    const servesReq = (r: { servedRequestIds?: string[]; stops?: Array<{ targetId?: string }> }) =>
-      Boolean(
-        (r.servedRequestIds && r.servedRequestIds.includes(reqId)) ||
-        (r.stops && r.stops.some((s) => s.targetId === reqId)),
-      );
-
-    const isRoadVehicle = (resId?: string) => {
-      if (!resId) return false;
-      const type = (resourceTypeMap.get(resId) || '').toUpperCase();
-      return (
-        type === 'HIGH_WATER_VEHICLE' ||
-        type === 'AMBULANCE' ||
-        type === 'TRUCK' ||
-        resId === 'res_truck_ncr_1'
-      );
-    };
-
-    const currentRoute = selectedAssignmentDetail?.routes?.find(servesReq);
-    const currentServes = Boolean(currentRoute);
-    const currentIsRoad = currentRoute ? isRoadVehicle(currentRoute.resourceId) : false;
-
-    // If current detail already serves reqId, and in ROAD mode current is road vehicle, keep it
-    if (currentServes && (routeMode !== 'ROAD' || currentIsRoad)) return;
-
-    let isCancelled = false;
-    const findAssignmentForRequest = async () => {
-      for (const a of assignments) {
-        if (a.id === selectedAssignmentId && currentServes) continue;
-        try {
-          const detail = await apiClient.getAssignment(a.id);
-          if (isCancelled) return;
-          const matchingRoute = detail.routes?.find(servesReq);
-          if (matchingRoute) {
-            const candidateIsRoad = isRoadVehicle(matchingRoute.resourceId);
-            // In ROAD mode, if looking for road vehicle and candidate is not road, continue searching unless no road exists
-            if (routeMode === 'ROAD' && !candidateIsRoad && currentServes) {
-              continue;
-            }
-            setSelectedAssignmentId(a.id);
-            setSelectedAssignmentDetail(detail);
-            return;
-          }
-        } catch {
-          // ignore lookup errors
-        }
-      }
-    };
-
-    findAssignmentForRequest();
-    return () => {
-      isCancelled = true;
-    };
+    setSelectedResourceId(null);
+    setHasPlannedRoute(false);
+    setPlanningError(null);
   }, [
-    selectedEntity,
-    assignments,
-    selectedAssignmentId,
-    selectedAssignmentDetail,
-    routeMode,
-    resourceTypeMap,
+    selectedEntity?.item && 'id' in selectedEntity.item ? selectedEntity.item.id : null,
+    setSelectedResourceId,
   ]);
+
+  // Build selectable points for the Route Planner
+  const { startingPoints, destinationPoints, allPoints } = useMemo(() => {
+    return buildRoutePoints(combinedFleet, combinedShelters, requests);
+  }, [combinedFleet, combinedShelters, requests]);
+
+  // Point-to-Point selection handlers: changing either point immediately clears the active route
+  const handleSelectP2pStart = useCallback((id: string) => {
+    setP2pStartId(id);
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleSelectP2pDest = useCallback((id: string) => {
+    setP2pDestId(id);
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleSwapP2pPoints = useCallback(() => {
+    setP2pStartId((prevStart) => {
+      const newStart = p2pDestId;
+      setP2pDestId(prevStart);
+      return newStart;
+    });
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, [p2pDestId]);
+
+  const handleClearP2pRoute = useCallback(() => {
+    setP2pStartId('');
+    setP2pDestId('');
+    setActiveP2pRoute(null);
+    setP2pError(null);
+  }, []);
+
+  const handleShowP2pRoute = useCallback(async () => {
+    if (!p2pStartId || !p2pDestId) return;
+    const origin = allPoints.get(p2pStartId);
+    const destination = allPoints.get(p2pDestId);
+
+    if (!origin || !destination) {
+      setP2pError('Please select both a starting point and destination.');
+      return;
+    }
+
+    if (origin.id === destination.id) {
+      setP2pError('Starting point and destination cannot be the same entity.');
+      setActiveP2pRoute(null);
+      return;
+    }
+
+    setIsCalculatingP2p(true);
+    setP2pError(null);
+
+    try {
+      const res = await resolvePointToPointRoute({
+        origin,
+        destination,
+        mode: routeMode,
+        assignments,
+        resourceTypeMap,
+      });
+
+      if (res.route) {
+        setActiveP2pRoute(res.route);
+        setP2pError(null);
+      } else {
+        setActiveP2pRoute(null);
+        setP2pError(res.error || 'Failed to calculate route between selected points.');
+      }
+    } catch (err: unknown) {
+      setActiveP2pRoute(null);
+      setP2pError(err instanceof Error ? err.message : 'Error calculating route.');
+    } finally {
+      setIsCalculatingP2p(false);
+    }
+  }, [p2pStartId, p2pDestId, allPoints, routeMode, assignments, resourceTypeMap]);
+
+  // Marker click convenience helper: clicking markers on the map populates start or destination
+  const handleSelectPointForPlanner = useCallback(
+    (id: string) => {
+      if (!p2pStartId) {
+        setP2pStartId(id);
+        setActiveP2pRoute(null);
+        setP2pError(null);
+      } else if (!p2pDestId && p2pStartId !== id) {
+        setP2pDestId(id);
+        setActiveP2pRoute(null);
+        setP2pError(null);
+      }
+    },
+    [p2pStartId, p2pDestId],
+  );
+
+  // When routeMode changes and a route is active, update the route
+  useEffect(() => {
+    if (activeP2pRoute && p2pStartId && p2pDestId) {
+      const origin = allPoints.get(p2pStartId);
+      const destination = allPoints.get(p2pDestId);
+      if (origin && destination) {
+        resolvePointToPointRoute({
+          origin,
+          destination,
+          mode: routeMode,
+          assignments,
+          resourceTypeMap,
+        }).then((res) => {
+          if (res.route) {
+            setActiveP2pRoute(res.route);
+          }
+        });
+      }
+    }
+  }, [routeMode]);
 
   // Switch to road mode and retry fetching geometry
   const handleSwitchToRoadMode = useCallback(async () => {
@@ -254,25 +336,65 @@ function OperatorMapContent() {
     }
   }, [selectedAssignmentId]);
 
-  // Propose an assignment from the map for unassigned incidents
+  // Propose an assignment from the map for the selected incident and auto-display its route
   const handlePlanAssignment = useCallback(async () => {
+    if (!selectedEntity || selectedEntity.type !== 'incident') return;
+    const currentReqId = selectedEntity.item.id;
     setIsPlanningAssignment(true);
+    setPlanningError(null);
+
     try {
       const proposed = await apiClient.proposeAssignment({
         algorithm: 'cluster-allocation',
         includeUnverified: true,
       });
       await refreshAssignments();
+
       if (proposed?.id) {
         setSelectedAssignmentId(proposed.id);
         setSelectedAssignmentDetail(proposed);
+
+        const servesReq = (r: {
+          servedRequestIds?: string[];
+          stops?: Array<{ targetId?: string }>;
+        }) =>
+          Boolean(
+            (r.servedRequestIds && r.servedRequestIds.includes(currentReqId)) ||
+            (r.stops && r.stops.some((s) => s.targetId === currentReqId)),
+          );
+
+        const matchingRoute = proposed.routes?.find(servesReq);
+
+        if (matchingRoute) {
+          setSelectedResourceId(matchingRoute.resourceId);
+          setHasPlannedRoute(true);
+          setPlanningError(null);
+        } else {
+          setSelectedResourceId(null);
+          setHasPlannedRoute(false);
+          const unservedItem = proposed.unserved?.find((u) => u.requestId === currentReqId);
+          setPlanningError({
+            requestId: currentReqId,
+            reason: unservedItem?.reason || 'NO_RESOURCE_AVAILABLE',
+            message:
+              unservedItem?.details ||
+              'No suitable rescue resource could be assigned under current operational constraints.',
+          });
+        }
       }
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to plan assignment:', err);
+      setSelectedResourceId(null);
+      setHasPlannedRoute(false);
+      setPlanningError({
+        requestId: currentReqId,
+        reason: 'SOLVER_REQUEST_FAILED',
+        message: err instanceof Error ? err.message : 'Assignment planning request failed.',
+      });
     } finally {
       setIsPlanningAssignment(false);
     }
-  }, [refreshAssignments]);
+  }, [selectedEntity, refreshAssignments, setSelectedResourceId]);
 
   // Aggregate live status
   const liveStatus: LivePollingStatus =
@@ -481,18 +603,28 @@ function OperatorMapContent() {
     return selectedAssignmentSummary;
   }, [selectedAssignmentDetail, selectedAssignmentId, selectedAssignmentSummary]);
 
-  // Route serving the focused incident
+  // Route serving the focused incident AND selected individual resource
   const activeRouteForIncident = useMemo(() => {
-    if (selectedEntity?.type !== 'incident' || !selectedAssignment?.routes) return null;
+    if (activeP2pRoute) return null;
+    if (selectedEntity?.type !== 'incident' || !selectedResourceId || !selectedAssignment?.routes) {
+      return null;
+    }
     const reqId = selectedEntity.item.id;
-    return (
-      selectedAssignment.routes.find(
-        (r) =>
-          (r.servedRequestIds && r.servedRequestIds.includes(reqId)) ||
-          (r.stops && r.stops.some((s) => s.targetId === reqId)),
-      ) ?? null
+    return findRouteForRequestAndResource(
+      selectedAssignment.routes,
+      reqId,
+      selectedResourceId,
+      combinedFleet,
+      combinedShelters,
     );
-  }, [selectedEntity, selectedAssignment]);
+  }, [
+    selectedEntity,
+    selectedResourceId,
+    selectedAssignment,
+    combinedFleet,
+    combinedShelters,
+    activeP2pRoute,
+  ]);
 
   const activeRouteMetrics = useMemo(() => {
     if (!activeRouteForIncident) return null;
@@ -500,15 +632,39 @@ function OperatorMapContent() {
   }, [activeRouteForIncident, routeMode, resourceTypeMap]);
 
   const assignedResource = useMemo(() => {
+    if (selectedResourceId) {
+      const fromFleet = combinedFleet.find(
+        (f) =>
+          f.id === selectedResourceId ||
+          f.id.toLowerCase() === selectedResourceId.toLowerCase() ||
+          f.name.toLowerCase().includes(selectedResourceId.toLowerCase()),
+      );
+      if (fromFleet) return fromFleet;
+      const fromShelters = combinedShelters.find(
+        (s) =>
+          s.id === selectedResourceId ||
+          s.id.toLowerCase() === selectedResourceId.toLowerCase() ||
+          s.name.toLowerCase().includes(selectedResourceId.toLowerCase()),
+      );
+      if (fromShelters) {
+        return {
+          id: fromShelters.id,
+          name: fromShelters.name,
+          type: 'SHELTER' as unknown as ResourceType,
+        };
+      }
+    }
     if (!activeRouteForIncident) return null;
     return combinedFleet.find((f) => f.id === activeRouteForIncident.resourceId) || null;
-  }, [activeRouteForIncident, combinedFleet]);
+  }, [selectedResourceId, activeRouteForIncident, combinedFleet, combinedShelters]);
 
-  const assignedResourceName =
-    assignedResource?.name ||
-    (activeRouteForIncident?.resourceId === 'res_truck_ncr_1'
-      ? 'Delhi Rescue Truck 1'
-      : activeRouteForIncident?.resourceId || null);
+  const assignedResourceName = useMemo(() => {
+    if (assignedResource?.name) return assignedResource.name;
+    if (activeRouteForIncident?.resourceId === 'res_truck_ncr_1') return 'Delhi Rescue Truck 1';
+    if (selectedResourceId === 'res_truck_ncr_1') return 'Delhi Rescue Truck 1';
+    if (selectedResourceId === 'sh_in_ncr_live_1') return 'Delhi Camp Live 1 (Relief Shelter)';
+    return activeRouteForIncident?.resourceId || selectedResourceId || null;
+  }, [assignedResource, activeRouteForIncident, selectedResourceId]);
 
   const assignedResourceType =
     assignedResource?.type ||
@@ -925,6 +1081,25 @@ function OperatorMapContent() {
               </div>
             )}
 
+            {/* Point-to-Point Route Planner (Google Maps Style) */}
+            <PointToPointRoutePlanner
+              startingPoints={startingPoints}
+              destinationPoints={destinationPoints}
+              startPointId={p2pStartId}
+              destPointId={p2pDestId}
+              onSelectStartPoint={handleSelectP2pStart}
+              onSelectDestPoint={handleSelectP2pDest}
+              onSwapPoints={handleSwapP2pPoints}
+              onShowRoute={handleShowP2pRoute}
+              onClearRoute={handleClearP2pRoute}
+              activeRoute={activeP2pRoute}
+              isLoading={isCalculatingP2p}
+              error={p2pError}
+              routeMode={routeMode}
+              onSwitchRouteMode={setRouteMode}
+              isLight={isLight}
+            />
+
             {/* Repair Route Overlay: Empty State Notice */}
             {effectiveLayers.repairOverlay && repairAssignments.length === 0 && (
               <div
@@ -1207,6 +1382,56 @@ function OperatorMapContent() {
                 </div>
               )}
 
+              {/* Request Selector: Single source of truth for request-based route display */}
+              <div
+                className={`flex items-center ${hudCardClass} rounded-lg px-2.5 py-1 text-xs`}
+                data-testid="request-selector-container"
+              >
+                <span
+                  className={`mr-1.5 font-mono text-[10px] uppercase font-bold ${
+                    isLight ? 'text-slate-500' : 'text-slate-400'
+                  }`}
+                >
+                  Request:
+                </span>
+                <select
+                  data-testid="request-selector"
+                  value={selectedEntity?.type === 'incident' ? selectedEntity.item.id : ''}
+                  onChange={(e) => {
+                    const reqId = e.target.value;
+                    if (!reqId) {
+                      setSelectedEntity(null);
+                    } else {
+                      const req = requests.find((r) => r.id === reqId);
+                      if (req) {
+                        setSelectedEntity({ type: 'incident', item: req });
+                      }
+                    }
+                  }}
+                  className={`bg-transparent border-0 p-0 pr-4 text-xs font-semibold focus:ring-0 cursor-pointer max-w-[190px] truncate ${
+                    isLight ? 'text-slate-800' : 'text-slate-200'
+                  }`}
+                >
+                  <option
+                    value=""
+                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
+                  >
+                    None (No route displayed)
+                  </option>
+                  {requests.map((r) => (
+                    <option
+                      key={r.id}
+                      value={r.id}
+                      className={
+                        isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'
+                      }
+                    >
+                      {r.id} ({r.urgency} • {r.peopleCount} pax)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Route Mode Selector (Road Route vs Direct / Air) */}
               <div
                 className={`flex items-center ${hudCardClass} rounded-lg p-0.5 text-xs shadow-sm`}
@@ -1264,8 +1489,8 @@ function OperatorMapContent() {
                 </span>
               </button>
 
-              {/* Route Distance / Duration Summary Badge */}
-              {routeSummary.routeCount > 0 && (
+              {/* Route Distance / Duration Summary Badge - displayed ONLY when an active request route is selected */}
+              {selectedEntity?.type === 'incident' && activeRouteMetrics && (
                 <div
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border ${
                     isLight
@@ -1278,9 +1503,10 @@ function OperatorMapContent() {
                     {routeMode === 'DIRECT' ? 'airplanemode_active' : 'directions_car'}
                   </span>
                   <span>
-                    {activeRouteMetrics
-                      ? `Route (${activeRouteForIncident?.resourceId}) • ${formatDistanceKm(activeRouteMetrics.distanceKm)} • ${formatDurationMinutes(activeRouteMetrics.durationMinutes)} • ${getRouteSourceLabel(activeRouteMetrics.source, routeMode)}`
-                      : `${routeSummary.routeCount} Route(s) • ${formatDistanceKm(routeSummary.totalDistanceKm)} • ${formatDurationMinutes(routeSummary.totalDurationMinutes)} • ${getRouteSourceLabel(routeSummary.overallSource, routeMode)}`}
+                    Route ({activeRouteForIncident?.resourceId}) •{' '}
+                    {formatDistanceKm(activeRouteMetrics.distanceKm)} •{' '}
+                    {formatDurationMinutes(activeRouteMetrics.durationMinutes)} •{' '}
+                    {getRouteSourceLabel(activeRouteMetrics.source, routeMode)}
                   </span>
                 </div>
               )}
@@ -1534,11 +1760,15 @@ function OperatorMapContent() {
             urgencyFilter={urgencyFilter}
             selectedEntity={selectedEntity}
             onSelectEntity={setSelectedEntity}
+            selectedResourceId={selectedResourceId}
+            onSelectResource={setSelectedResourceId}
             tileTheme={tileTheme}
             actionTrigger={actionTrigger}
             routeMode={routeMode}
             onSwitchRouteMode={setRouteMode}
             resourceTypeMap={resourceTypeMap}
+            pointToPointRoute={activeP2pRoute}
+            onSelectPointForPlanner={handleSelectPointForPlanner}
           />
         </div>
 
@@ -1555,6 +1785,8 @@ function OperatorMapContent() {
           <MapInspectorDrawer
             selectedEntity={selectedEntity}
             onClose={() => setSelectedEntity(null)}
+            selectedResourceId={selectedResourceId}
+            onSelectResource={setSelectedResourceId}
             assignedRoute={activeRouteForIncident}
             assignedResourceName={assignedResourceName}
             assignedResourceType={assignedResourceType}
@@ -1562,6 +1794,15 @@ function OperatorMapContent() {
             routeMode={routeMode}
             onPlanAssignment={handlePlanAssignment}
             isPlanningAssignment={isPlanningAssignment}
+            planningError={
+              planningError &&
+              selectedEntity?.item &&
+              'id' in selectedEntity.item &&
+              planningError.requestId === selectedEntity.item.id
+                ? planningError
+                : null
+            }
+            hasPlannedRoute={hasPlannedRoute}
           />
         </aside>
       </div>

@@ -728,3 +728,109 @@ export function extractRepairStops(route: ResourceRoute): RepairStopDisplay[] {
     };
   });
 }
+
+/**
+ * Resolves exactly one route connecting a specific rescue request and a specific rescue resource.
+ * Resource can be:
+ * - A craft / vehicle / boat / air unit (matching route.resourceId or craft name/id)
+ * - A relief shelter / camp (matching a DROPOFF stop targetId in the route or shelter name/id)
+ *
+ * Strict invariants:
+ * - Returns at most ONE route (never concatenates or chains separate routes).
+ * - Matches strictly by request ID and resource ID/targetId (never array index or display order).
+ * - If no route serves both the request and resource, returns null.
+ */
+export function findRouteForRequestAndResource(
+  routes: ResourceRoute[] | undefined | null,
+  requestId: string | null | undefined,
+  resourceId: string | null | undefined,
+  fleet?: Array<{ id: string; name?: string }>,
+  shelters?: Array<{ id: string; name?: string }>,
+): ResourceRoute | null {
+  if (!routes || !requestId || !resourceId) return null;
+
+  const targetReqId = requestId.trim();
+  const targetResId = resourceId.trim().toLowerCase();
+
+  // Also resolve potential name aliases from fleet and shelters
+  const matchingCraftIds = new Set<string>([targetResId]);
+  if (fleet) {
+    for (const f of fleet) {
+      if (
+        f.id.toLowerCase() === targetResId ||
+        (f.name && f.name.toLowerCase().includes(targetResId)) ||
+        targetResId.includes(f.id.toLowerCase())
+      ) {
+        matchingCraftIds.add(f.id.toLowerCase());
+      }
+    }
+  }
+
+  const matchingShelterIds = new Set<string>([targetResId]);
+  if (shelters) {
+    for (const s of shelters) {
+      if (
+        s.id.toLowerCase() === targetResId ||
+        (s.name && s.name.toLowerCase().includes(targetResId)) ||
+        targetResId.includes(s.id.toLowerCase())
+      ) {
+        matchingShelterIds.add(s.id.toLowerCase());
+      }
+    }
+  }
+
+  for (const route of routes) {
+    // 1. Must serve the target request
+    const servesRequest = Boolean(
+      (route.servedRequestIds && route.servedRequestIds.includes(targetReqId)) ||
+      (route.stops && route.stops.some((s) => s.targetId === targetReqId)),
+    );
+    if (!servesRequest) continue;
+
+    const routeResId = route.resourceId.toLowerCase();
+
+    // 2. Resource match as Craft / Vehicle
+    if (matchingCraftIds.has(routeResId) || routeResId === targetResId) {
+      return route;
+    }
+
+    // 3. Resource match as Dropoff Shelter
+    const dropsOffAtShelter = route.stops?.some(
+      (s) =>
+        s.type === 'DROPOFF' &&
+        s.targetId &&
+        (matchingShelterIds.has(s.targetId.toLowerCase()) ||
+          s.targetId.toLowerCase() === targetResId),
+    );
+    if (dropsOffAtShelter) {
+      return route;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns a human-friendly operator explanation for solver unserved reason codes.
+ */
+export function formatUnservedReason(reason?: string, message?: string): string {
+  if (message && message.trim().length > 0) return message;
+  switch (reason) {
+    case 'CAPACITY_EXCEEDED':
+      return 'Passenger party exceeds the available headroom of all candidate vehicles in the sector.';
+    case 'NO_REACHABLE_RESOURCE':
+      return 'No operational vehicle can safely navigate past flooded road barriers to reach this location.';
+    case 'NO_RESOURCE_AVAILABLE':
+    case 'UNSERVED_NO_RESOURCE':
+      return 'All compatible fleet assets in this sector are currently committed to other rescue missions.';
+    case 'OUTSIDE_SERVICE_AREA':
+      return 'Incident coordinates are outside the authorized emergency operations boundary.';
+    case 'TIME_WINDOW_EXCEEDED':
+      return 'Estimated mission transit duration exceeds maximum safe operating window.';
+    default:
+      return (
+        reason ||
+        'No suitable rescue resource could be assigned under current operational constraints.'
+      );
+  }
+}

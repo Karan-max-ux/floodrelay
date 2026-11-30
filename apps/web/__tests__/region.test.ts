@@ -135,17 +135,24 @@ describe('Delhi regional presentation and safety messaging', () => {
     expect(receiptHtml).not.toContain('311');
   });
 
-  it('Citizen landing page displays operator-assisted review and no direct dispatch coordination', () => {
+  it('Citizen landing page uses inline SVGs, skip link, semantic #about section, and emergency links', () => {
     const homeHtml = renderToString(React.createElement(CitizenHomePage));
-    expect(homeHtml).toContain('Operator-assisted request review');
+    expect(homeHtml).toContain('Human supervision:');
+    expect(homeHtml).toContain('demonstration platform');
     expect(homeHtml).not.toContain('Direct dispatch coordination');
-    expect(homeHtml).toContain('Check official flood advisories');
+    expect(homeHtml).toContain('href="/citizen/request"');
+    expect(homeHtml).toContain('href="tel:112"');
+    expect(homeHtml).toContain('href="#main-content"');
+    expect(homeHtml).toContain('id="main-content"');
+    expect(homeHtml).toContain('<section id="about"');
+    expect(homeHtml).toContain('list-disc');
+    expect(homeHtml).not.toContain('material-symbols-outlined');
   });
 
-  it('displays Operator review workflow in Step 2 and does not display Verified queue tracking', () => {
+  it('displays operator review in Step 2 and does not display Verified queue tracking', () => {
     const homeHtml = renderToString(React.createElement(CitizenHomePage));
-    expect(homeHtml).toContain('Triage &amp; Review');
-    expect(homeHtml).toContain('Operator review workflow');
+    expect(homeHtml).toContain('The request reaches the operator team');
+    expect(homeHtml).toContain('duty operators verify location and urgency details');
     expect(homeHtml).not.toContain('Verified queue tracking');
   });
 
@@ -158,12 +165,10 @@ describe('Delhi regional presentation and safety messaging', () => {
 
   it('Three-step workflow does not guarantee physical rescue deployment', () => {
     const homeHtml = renderToString(React.createElement(CitizenHomePage));
-    expect(homeHtml).toContain('Three Steps from Request to Response Planning');
+    expect(homeHtml).toContain('How FloodRelay Works');
     expect(homeHtml).not.toContain('Three Steps from Intake to Safe Extraction');
     expect(homeHtml).not.toContain('How Dispatch Operates');
-    expect(homeHtml).toContain(
-      'If an authorised rescue team accepts the request, it may use the recorded location to plan a response. Submission does not guarantee deployment.',
-    );
+    expect(homeHtml).toContain('Submission does not guarantee physical deployment.');
     expect(homeHtml).not.toContain(
       'Rescue crews receive your location ticket and navigate via accessible corridors',
     );

@@ -114,14 +114,16 @@ interface HarnessHandle {
 function MapSelectionTestHarness({
   requests,
   requestedId,
+  autoSelectDefault,
   onMount,
 }: {
   requests: RescueRequest[];
   requestedId: string | null;
+  autoSelectDefault?: boolean;
   onMount: (handle: HarnessHandle) => void;
 }) {
   const { selectedEntity, setSelectedEntity, focusedRequestIdRef, hasInitializedDefaultRef } =
-    useMapSelection({ requests, requestedId });
+    useMapSelection({ requests, requestedId, autoSelectDefault });
 
   onMount({
     getSelected: () => selectedEntity,
@@ -246,15 +248,16 @@ describe('Mounted React Regression: Live Map Deep-Linking, Manual Selection & Re
     expect(handle.getSelected()?.item?.id).toBe('req-gamma');
   });
 
-  it('4. Default fallback: selects first CRITICAL incident when no deep-link is provided, and preserves subsequent manual selection', () => {
+  it('4. Default fallback: selects first CRITICAL incident when opt-in autoSelectDefault is true, and preserves subsequent manual selection', () => {
     let handle!: HarnessHandle;
 
-    // Mount without requestedId
+    // Mount without requestedId but with opt-in autoSelectDefault: true
     act(() => {
       root.render(
         <MapSelectionTestHarness
           requests={sampleRequests}
           requestedId={null}
+          autoSelectDefault={true}
           onMount={(h) => {
             handle = h;
           }}
@@ -280,6 +283,7 @@ describe('Mounted React Regression: Live Map Deep-Linking, Manual Selection & Re
         <MapSelectionTestHarness
           requests={polledRequests}
           requestedId={null}
+          autoSelectDefault={true}
           onMount={(h) => {
             handle = h;
           }}
@@ -289,6 +293,26 @@ describe('Mounted React Regression: Live Map Deep-Linking, Manual Selection & Re
 
     // Manual selection preserved
     expect(handle.getSelected()?.item?.id).toBe('req-beta');
+  });
+
+  it('4b. Default initial state without autoSelectDefault: returns null selection when no deep-link is provided', () => {
+    let handle!: HarnessHandle;
+
+    // Mount without requestedId and default autoSelectDefault (false)
+    act(() => {
+      root.render(
+        <MapSelectionTestHarness
+          requests={sampleRequests}
+          requestedId={null}
+          onMount={(h) => {
+            handle = h;
+          }}
+        />,
+      );
+    });
+
+    // Default must be null (no automatic selection on initial load)
+    expect(handle.getSelected()).toBeNull();
   });
 
   it('5. Non-existent deep link: handles missing request ID without crash and marks focused', () => {
