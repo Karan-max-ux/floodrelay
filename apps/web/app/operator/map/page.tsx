@@ -26,6 +26,15 @@ import { useMapSelection } from '@/hooks/useMapSelection';
 import { LiveStatusIndicator } from '@/components/operator/LiveStatusIndicator';
 import type { LivePollingStatus } from '@/hooks/useLivePolling';
 import {
+  IconPlus,
+  IconFleet,
+  IconInfo,
+  IconEvents,
+  IconHazard,
+  IconAssignments,
+  IconChevronRight,
+} from '@/components/operator/OperatorIcons';
+import {
   STAGED_SECTOR_FLEET,
   STAGED_SECTOR_SHELTERS,
   STAGED_SECTOR_BLOCKED_ZONES,
@@ -354,10 +363,8 @@ function OperatorMapContent() {
   const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | UrgencyLevel>('ALL');
   // Light Google-like Standard OSM is the default basemap; Dark Tactical remains selectable.
   const [tileTheme, setTileTheme] = useState<'dark' | 'standard'>('standard');
-  const isLight = tileTheme === 'standard';
-  const hudCardClass = isLight
-    ? 'bg-white/95 backdrop-blur-md border border-slate-200 text-slate-800 shadow-lg'
-    : 'bg-slate-900/95 backdrop-blur-md border border-slate-700/80 text-slate-100 shadow-2xl';
+  const hudCardClass =
+    'bg-[#141414]/95 backdrop-blur-md border border-[#262626] text-[#FAFAFA] shadow-2xl';
 
   // Map control trigger for programmatic movement
   const [actionTrigger, setActionTrigger] = useState<{
@@ -553,44 +560,22 @@ function OperatorMapContent() {
   }, [requests, urgencyFilter]);
 
   return (
-    <div
-      className={`flex flex-col h-[calc(100vh-3.5rem)] relative overflow-hidden select-none ${
-        isLight ? 'bg-slate-100 text-slate-900' : 'bg-[#0b1320] text-slate-100'
-      }`}
-    >
+    <div className="flex flex-col h-[calc(100vh-4rem)] relative overflow-hidden select-none bg-[#0A0A0A] text-[#FAFAFA]">
       {/* Top Banner Notice: Sector Status & Live Timestamp */}
-      <div
-        className={`px-4 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs z-30 shrink-0 ${
-          isLight
-            ? 'bg-white border-b border-slate-200 text-slate-800'
-            : 'bg-slate-900/95 border-b border-slate-700/60 text-slate-200'
-        }`}
-      >
+      <div className="px-4 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs z-30 shrink-0 bg-[#141414] border-b border-[#262626] text-[#FAFAFA]">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className={`font-semibold ${isLight ? 'text-slate-900' : 'text-slate-200'}`}>
-            {MAP_SCENARIO_NAME}
-          </span>
-          <span className="text-slate-400 hidden sm:inline">•</span>
-          <span
-            className={`font-mono text-[11px] hidden md:inline ${
-              isLight ? 'text-slate-500' : 'text-slate-400'
-            }`}
-          >
+          <span className="w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse" />
+          <span className="font-semibold text-[#FAFAFA]">{MAP_SCENARIO_NAME}</span>
+          <span className="text-[#525252] hidden sm:inline">·</span>
+          <span className="font-geist-mono text-[11px] hidden md:inline text-[#8A8A8A]">
             {MAP_SCENARIO_COORDINATES}
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span
-            className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold flex items-center gap-1.5 border ${
-              isLight
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-emerald-900/40 text-emerald-300 border-emerald-600/50'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            LIVE INCIDENTS • REFERENCE FLEET & HAZARDS
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium flex items-center gap-1.5 border bg-[#1C1C1C] text-[#2DD4BF] border-[#262626]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2DD4BF]" />
+            LIVE INCIDENTS · REFERENCE FLEET &amp; HAZARDS
           </span>
           <LiveStatusIndicator
             status={liveStatus}
@@ -604,11 +589,7 @@ function OperatorMapContent() {
       {/* Main Map Canvas and Inspector Workspace */}
       <div className="flex-1 relative flex overflow-hidden">
         {/* MAP CANVAS */}
-        <div
-          className={`flex-1 relative h-full overflow-hidden ${
-            isLight ? 'bg-[#e8eef5]' : 'bg-[#0b1320]'
-          }`}
-        >
+        <div className="flex-1 relative h-full overflow-hidden bg-[#0A0A0A]">
           {/* Top-left Floating Layer & Filter Controls */}
           <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-2xl">
             {/* Collapsed State: Compact Toggle Button to Show Map Overview */}
@@ -620,12 +601,10 @@ function OperatorMapContent() {
                   onClick={() => setIsOverviewExpanded(true)}
                   aria-expanded={false}
                   aria-controls="map-overlays-panel"
-                  className={`${hudCardClass} inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold text-xs shadow-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer`}
+                  className={`${hudCardClass} inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium text-xs hover:bg-[#1C1C1C] transition-all cursor-pointer`}
                   title="Show Map Overview panel"
                 >
-                  <span className="material-symbols-outlined text-[16px] text-blue-600 dark:text-blue-400">
-                    visibility
-                  </span>
+                  <span className="w-2 h-2 rounded-full bg-[#2DD4BF]" />
                   <span>Show Map Overview</span>
                 </button>
               </div>
@@ -636,29 +615,24 @@ function OperatorMapContent() {
               <div
                 id="map-overlays-panel"
                 data-testid="map-overlays-panel"
-                className={`${hudCardClass} p-2.5 rounded-xl flex flex-col gap-2 text-xs transition-all duration-200 ease-in-out shadow-lg`}
+                className={`${hudCardClass} p-2.5 rounded-xl flex flex-col gap-2 text-xs transition-all duration-200 ease-in-out`}
               >
                 {/* Panel Header with Title, Master Layer Toggle, and Hide Overview Button */}
-                <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-slate-200/80 dark:border-slate-700/60">
-                  <div className="flex items-center gap-1.5 font-bold font-mono text-[11px] uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                    <span className="material-symbols-outlined text-[16px] text-blue-600 dark:text-blue-400">
-                      layers
-                    </span>
+                <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-[#262626]">
+                  <div className="flex items-center gap-1.5 font-semibold font-geist-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#2DD4BF]" />
                     <span>MAP OVERLAYS</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {/* Master Layer Visibility Button (PR #49) */}
                     <button
                       type="button"
                       data-testid="master-layer-toggle-btn"
                       onClick={toggleAllLayers}
                       aria-label={masterOverlaysVisible ? 'Hide All Layers' : 'Show All Layers'}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-xs transition-all shadow-sm cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium text-xs transition-all cursor-pointer border ${
                         masterOverlaysVisible
-                          ? isLight
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
-                          : 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 shadow-blue-500/20'
+                          ? 'bg-[#1C1C1C] hover:bg-[#232323] text-[#FAFAFA] border-[#333333]'
+                          : 'bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A] border-[#FAFAFA]'
                       }`}
                       title={
                         masterOverlaysVisible
@@ -666,27 +640,18 @@ function OperatorMapContent() {
                           : 'Show all previously enabled map overlays'
                       }
                     >
-                      <span className="material-symbols-outlined text-[15px]">
-                        {masterOverlaysVisible ? 'visibility_off' : 'visibility'}
-                      </span>
                       <span>{masterOverlaysVisible ? 'Hide All Layers' : 'Show All Layers'}</span>
                     </button>
 
-                    {/* Master Panel Collapse Button (PR #50) */}
                     <button
                       type="button"
                       data-testid="hide-map-overview-btn"
                       onClick={() => setIsOverviewExpanded(false)}
                       aria-expanded={true}
                       aria-controls="map-overlays-panel"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
-                        isLight
-                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
-                      }`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium text-xs transition-colors cursor-pointer bg-[#1C1C1C] hover:bg-[#232323] text-[#A3A3A3] hover:text-[#FAFAFA] border border-[#262626]"
                       title="Hide Map Overview panel"
                     >
-                      <span className="material-symbols-outlined text-[15px]">visibility_off</span>
                       <span>Hide Map Overview</span>
                     </button>
                   </div>
@@ -694,165 +659,120 @@ function OperatorMapContent() {
 
                 {/* Individual Layer Checkbox Group */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  {/* Incidents Layer */}
                   <label
                     data-testid="layer-incidents"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-red-50 border-red-200 text-red-900 hover:bg-red-100/70'
-                        : 'bg-red-950/40 border-red-500/40 text-slate-100 hover:bg-red-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#F87171]/10 border-[#F87171]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#F87171]/20 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.incidents}
                       onChange={() => toggleLayer('incidents')}
-                      className="rounded text-red-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-red-400 cursor-pointer"
+                      className="rounded accent-[#F87171] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                    <span className="h-2 w-2 rounded-full bg-[#F87171] animate-pulse" />
                     <span className="font-medium">Distress Incidents</span>
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-red-600 text-white font-mono text-[10px] font-bold">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#F87171] text-[#0A0A0A] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {filteredRequestsCount}
                     </span>
                   </label>
 
-                  {/* Craft Layer (Reference) */}
                   <label
                     data-testid="layer-craft"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-teal-50 border-teal-200 text-teal-900 hover:bg-teal-100/70'
-                        : 'bg-teal-950/40 border-teal-500/40 text-slate-100 hover:bg-teal-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#2DD4BF]/10 border-[#2DD4BF]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#2DD4BF]/20 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.craft}
                       onChange={() => toggleLayer('craft')}
-                      className="rounded text-teal-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-teal-500 cursor-pointer"
+                      className="rounded accent-[#2DD4BF] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-teal-600">
-                      directions_boat
-                    </span>
+                    <IconFleet className="w-3.5 h-3.5 text-[#2DD4BF]" />
                     <span className="font-medium">Reference Fleet</span>
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-teal-700 text-white font-mono text-[10px] font-bold">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#2DD4BF]/20 text-[#2DD4BF] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {STAGED_SECTOR_FLEET.length}
                     </span>
                   </label>
 
-                  {/* Shelters Layer (Reference) */}
                   <label
                     data-testid="layer-shelters"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100/70'
-                        : 'bg-emerald-950/40 border-emerald-500/40 text-slate-100 hover:bg-emerald-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#4ADE80]/10 border-[#4ADE80]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#4ADE80]/20 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.shelters}
                       onChange={() => toggleLayer('shelters')}
-                      className="rounded text-emerald-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-emerald-500 cursor-pointer"
+                      className="rounded accent-[#4ADE80] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-emerald-600">
-                      night_shelter
-                    </span>
                     <span className="font-medium">Relief Shelters</span>
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-emerald-700 text-white font-mono text-[10px] font-bold">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#4ADE80]/20 text-[#4ADE80] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {STAGED_SECTOR_SHELTERS.length}
                     </span>
                   </label>
 
-                  {/* Assignment Routes Layer */}
                   <label
                     data-testid="layer-routes"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-blue-50 border-blue-200 text-blue-900 hover:bg-blue-100/70'
-                        : 'bg-sky-950/40 border-sky-500/40 text-slate-100 hover:bg-sky-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#38BDF8]/10 border-[#38BDF8]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#38BDF8]/20 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.routes}
                       onChange={() => toggleLayer('routes')}
-                      className="rounded text-blue-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-blue-500 cursor-pointer"
+                      className="rounded accent-[#38BDF8] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-blue-600">
-                      route
-                    </span>
+                    <IconAssignments className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span className="font-medium">Routes</span>
                   </label>
 
-                  {/* Road Hazard Blockages Layer (Reference) */}
                   <label
                     data-testid="layer-blockages"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100/70'
-                        : 'bg-rose-950/40 border-rose-500/40 text-slate-100 hover:bg-rose-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#FB923C]/10 border-[#FB923C]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#FB923C]/20 transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.blockages}
                       onChange={() => toggleLayer('blockages')}
-                      className="rounded text-rose-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-rose-500 cursor-pointer"
+                      className="rounded accent-[#FB923C] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-rose-600">
-                      traffic
-                    </span>
+                    <IconHazard className="w-3.5 h-3.5 text-[#FB923C]" />
                     <span className="font-medium">Hazard Zones</span>
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-rose-700 text-white font-mono text-[10px] font-bold">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#FB923C]/20 text-[#FB923C] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {STAGED_SECTOR_BLOCKED_ZONES.length}
                     </span>
                   </label>
 
-                  {/* Repair Comparison Overlay */}
                   <label
                     data-testid="layer-repair"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer transition-colors ${
-                      isLight
-                        ? 'bg-purple-50 border-purple-200 text-purple-900 hover:bg-purple-100/70'
-                        : 'bg-purple-950/40 border-purple-500/40 text-slate-100 hover:bg-purple-900/40'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border bg-[#1C1C1C] border-[#333333] text-[#FAFAFA] cursor-pointer hover:bg-[#232323] transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.repairOverlay}
                       onChange={() => toggleLayer('repairOverlay')}
-                      className="rounded text-purple-600 focus:ring-0 w-3.5 h-3.5 bg-transparent border-purple-500 cursor-pointer"
+                      className="rounded accent-[#A78BFA] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-purple-600">
-                      alt_route
-                    </span>
                     <span className="font-medium">Repair Overlay</span>
                   </label>
 
-                  {/* Flood Forecast Context Layer (Phase 6) */}
                   <label
                     data-testid="layer-forecast"
-                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-cyan-950/40 border border-cyan-500/40 text-slate-100 cursor-pointer hover:bg-cyan-900/40 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#1C1C1C] border border-[#2DD4BF]/30 text-[#FAFAFA] cursor-pointer hover:bg-[#232323] transition-colors"
                   >
                     <input
                       type="checkbox"
                       checked={layers.floodForecast}
                       onChange={() => toggleLayer('floodForecast')}
-                      className="rounded text-cyan-400 focus:ring-0 w-3.5 h-3.5 bg-transparent border-cyan-400 cursor-pointer"
+                      className="rounded accent-[#2DD4BF] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="material-symbols-outlined text-[14px] text-cyan-400">
-                      waves
-                    </span>
+                    <IconEvents className="w-3.5 h-3.5 text-[#2DD4BF]" />
                     <span className="font-medium">Flood Forecast</span>
                     {forecastContext && (
                       <span
-                        className={`ml-0.5 px-1.5 py-0.2 rounded text-white font-mono text-[10px] font-bold ${
+                        className={`ml-0.5 px-1.5 py-0.2 rounded font-geist-mono text-[10px] font-semibold tabular-nums ${
                           forecastContext.freshness === 'UNAVAILABLE'
-                            ? 'bg-slate-700 text-slate-300'
+                            ? 'bg-[#232323] text-[#8A8A8A]'
                             : forecastContext.freshness === 'OFFLINE_FIXTURE'
-                              ? 'bg-amber-800 text-amber-200'
-                              : 'bg-cyan-800 text-white'
+                              ? 'bg-[#FBBF24]/20 text-[#FBBF24]'
+                              : 'bg-[#2DD4BF]/20 text-[#2DD4BF]'
                         }`}
                       >
                         {forecastContext.freshness === 'UNAVAILABLE'
@@ -868,29 +788,29 @@ function OperatorMapContent() {
             {/* Flood Forecast Information Floating Card */}
             {effectiveLayers.floodForecast && (
               <div
-                className="bg-slate-900/95 backdrop-blur-md border border-cyan-500/60 p-3 rounded-xl shadow-2xl space-y-2 text-xs text-slate-200 animate-in fade-in"
+                className="bg-[#141414]/95 backdrop-blur-md border border-[#2DD4BF]/40 p-3 rounded-xl shadow-2xl space-y-2 text-xs text-[#FAFAFA]"
                 data-testid="forecast-info-card"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-1.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[#262626] pb-1.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-cyan-400 text-base">waves</span>
-                    <span className="font-bold text-slate-100">
+                    <IconEvents className="w-4 h-4 text-[#2DD4BF]" />
+                    <span className="font-semibold text-[#FAFAFA]">
                       Yamuna River Discharge Forecast
                     </span>
                   </div>
                   {forecastContext && (
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                      className={`px-2 py-0.5 rounded text-[10px] font-geist-mono font-semibold border ${
                         forecastContext.freshness === 'OFFLINE_FIXTURE'
-                          ? 'bg-amber-950 border-amber-500 text-amber-300'
+                          ? 'bg-[#FBBF24]/10 border-[#FBBF24]/30 text-[#FBBF24]'
                           : forecastContext.freshness === 'UNAVAILABLE'
-                            ? 'bg-slate-800 border-slate-600 text-slate-300'
-                            : 'bg-cyan-950 border-cyan-500/50 text-cyan-300'
+                            ? 'bg-[#1C1C1C] border-[#333333] text-[#A3A3A3]'
+                            : 'bg-[#2DD4BF]/10 border-[#2DD4BF]/30 text-[#2DD4BF]'
                       }`}
                     >
                       {forecastContext.freshness === 'OFFLINE_FIXTURE'
                         ? 'SIMULATED FORECAST — DEMO ONLY'
-                        : `${forecastContext.riskCategory} • ${forecastContext.freshness}`}
+                        : `${forecastContext.riskCategory} · ${forecastContext.freshness}`}
                     </span>
                   )}
                 </div>
@@ -898,49 +818,49 @@ function OperatorMapContent() {
                 {forecastStatus === 'ERROR' ||
                 (!forecastContext && forecastError) ||
                 (forecastContext && forecastContext.freshness === 'UNAVAILABLE') ? (
-                  <div className="text-amber-300 text-[11px] bg-amber-950/40 border border-amber-600/40 p-2 rounded">
+                  <div className="text-[#FBBF24] text-[11px] bg-[#FBBF24]/10 border border-[#FBBF24]/30 p-2 rounded">
                     Forecast Unavailable: Upstream hydrological provider unreachable and no cached
                     data exists. Operational rescue map and routing remain fully interactive.
                   </div>
                 ) : forecastContext ? (
                   <div className="space-y-1.5">
                     {forecastContext.freshness === 'OFFLINE_FIXTURE' && (
-                      <div className="p-1.5 bg-amber-950/60 border border-amber-500/60 rounded text-[10px] text-amber-200 font-semibold text-center uppercase tracking-wide">
-                        ⚠ DEMO ENVIRONMENT: Displaying synthetic offline fixture
+                      <div className="p-1.5 bg-[#FBBF24]/15 border border-[#FBBF24]/40 rounded text-[10px] text-[#FBBF24] font-semibold text-center uppercase tracking-wide">
+                        DEMO ENVIRONMENT: Displaying synthetic offline fixture
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div className="bg-slate-800/80 p-2 rounded border border-slate-700/60">
-                        <div className="text-[10px] text-slate-400 uppercase font-mono">
+                      <div className="bg-[#1C1C1C] p-2 rounded border border-[#262626]">
+                        <div className="text-[10px] text-[#8A8A8A] uppercase font-geist-mono">
                           Current Discharge
                         </div>
-                        <div className="text-sm font-bold font-mono text-cyan-300 mt-0.5">
+                        <div className="text-sm font-semibold font-geist-mono text-[#2DD4BF] mt-0.5 tabular-nums">
                           {forecastContext.currentDischargeM3S} {forecastContext.variable.unit}
                         </div>
                       </div>
-                      <div className="bg-slate-800/80 p-2 rounded border border-slate-700/60">
-                        <div className="text-[10px] text-slate-400 uppercase font-mono">
+                      <div className="bg-[#1C1C1C] p-2 rounded border border-[#262626]">
+                        <div className="text-[10px] text-[#8A8A8A] uppercase font-geist-mono">
                           7-Day Peak Forecast
                         </div>
-                        <div className="text-sm font-bold font-mono text-amber-300 mt-0.5">
+                        <div className="text-sm font-semibold font-geist-mono text-[#FBBF24] mt-0.5 tabular-nums">
                           {forecastContext.peakForecastM3S} {forecastContext.variable.unit}
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-[10.5px] text-slate-400 font-mono">
+                    <div className="text-[10.5px] text-[#8A8A8A] font-geist-mono tabular-nums">
                       Cell: Lat {forecastContext.region.stationLat.toFixed(3)}°N, Lng{' '}
-                      {forecastContext.region.stationLng.toFixed(3)}°E • Issued:{' '}
+                      {forecastContext.region.stationLng.toFixed(3)}°E · Issued:{' '}
                       {forecastContext.issuedAt.split('T')[0]}
                     </div>
 
-                    <div className="text-[9.5px] text-slate-400 italic border-t border-slate-800 pt-1 leading-tight">
-                      <span className="font-semibold text-slate-300">Model Indicator:</span>{' '}
+                    <div className="text-[9.5px] text-[#8A8A8A] italic border-t border-[#262626] pt-1 leading-tight">
+                      <span className="font-semibold text-[#A3A3A3]">Model Indicator:</span>{' '}
                       {forecastContext.attribution}. {forecastContext.disclaimer}
                     </div>
                   </div>
                 ) : (
-                  <div className="text-slate-400 text-[11px]">Loading hydrological context...</div>
+                  <div className="text-[#8A8A8A] text-[11px]">Loading hydrological context...</div>
                 )}
               </div>
             )}
@@ -948,74 +868,62 @@ function OperatorMapContent() {
             {/* Repair Route Overlay: Empty State Notice */}
             {effectiveLayers.repairOverlay && repairAssignments.length === 0 && (
               <div
-                className={`p-3 rounded-xl shadow-xl flex items-center gap-3 text-xs ${hudCardClass} animate-in fade-in border-blue-500/40`}
+                className={`p-3 rounded-xl flex items-center gap-3 text-xs ${hudCardClass} border-[#38BDF8]/30`}
                 data-testid="repair-empty-state-notice"
               >
-                <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-700/50 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-blue-600 dark:text-blue-400 text-lg">
-                    build_circle
-                  </span>
+                <div className="w-8 h-8 rounded-lg bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center shrink-0">
+                  <IconAssignments className="w-4 h-4 text-[#38BDF8]" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-bold font-mono text-[11px] uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                    <span className="font-semibold font-geist-mono text-[11px] uppercase tracking-wider text-[#38BDF8]">
                       Repair Route Overlay
                     </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-300 dark:border-slate-700">
+                    <span className="text-[10px] font-geist-mono px-1.5 py-0.2 rounded bg-[#1C1C1C] text-[#8A8A8A] border border-[#262626]">
                       0 Active
                     </span>
                   </div>
-                  <p className="text-slate-600 dark:text-slate-300 text-xs mt-0.5">
+                  <p className="text-[#A3A3A3] text-xs mt-0.5">
                     No active repair routes. Repair assignments will appear here when available.
                   </p>
                 </div>
               </div>
             )}
 
-            {/* Repair Route Overlay: Google Maps-Style Route Information Panel */}
+            {/* Repair Route Overlay: Route Information Panel */}
             {effectiveLayers.repairOverlay &&
               repairAssignments.length > 0 &&
               selectedRepairAssignment && (
                 <div
-                  className={`p-3.5 rounded-xl shadow-2xl space-y-2.5 text-xs ${hudCardClass} animate-in fade-in border-blue-500/60 max-w-md w-full`}
+                  className={`p-3.5 rounded-xl space-y-2.5 text-xs ${hudCardClass} border-[#38BDF8]/40 max-w-md w-full`}
                   data-testid="repair-route-panel"
                 >
-                  {/* Header: Title, Status, and Selectors */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/70 pb-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#262626] pb-2">
                     <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-blue-600 dark:text-blue-400 text-lg">
-                        navigation
-                      </span>
+                      <IconAssignments className="w-4 h-4 text-[#38BDF8]" />
                       <div>
-                        <span className="font-bold font-mono text-[12px] text-blue-700 dark:text-blue-400">
+                        <span className="font-semibold font-geist-mono text-[12px] text-[#38BDF8]">
                           Repair Route Navigation
                         </span>
-                        <div className="text-[10px] text-slate-500 font-mono">
+                        <div className="text-[10px] text-[#8A8A8A] font-geist-mono">
                           Plan: {selectedRepairAssignment.id}
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-300 dark:bg-blue-900/60 dark:text-blue-200 dark:border-blue-700">
-                        {selectedRepairAssignment.status}
-                      </span>
-                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-semibold bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/30">
+                      {selectedRepairAssignment.status}
+                    </span>
                   </div>
 
-                  {/* Multiple Repair Proposals Selector (if > 1) */}
                   {repairAssignments.length > 1 && (
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] uppercase font-bold text-slate-500">
+                      <span className="font-geist-mono text-[10px] uppercase text-[#8A8A8A]">
                         Plan:
                       </span>
                       <select
                         value={selectedRepairAssignmentId}
                         onChange={(e) => setSelectedRepairAssignmentId(e.target.value)}
-                        className={`flex-1 rounded border px-2 py-1 text-xs font-semibold ${
-                          isLight
-                            ? 'bg-slate-50 border-slate-300 text-slate-800'
-                            : 'bg-slate-800 border-slate-700 text-slate-100'
-                        }`}
+                        className="flex-1 rounded border px-2 py-1 text-xs font-medium bg-[#1C1C1C] border-[#262626] text-[#FAFAFA]"
                       >
                         {repairAssignments.map((a) => (
                           <option key={a.id} value={a.id}>
@@ -1026,22 +934,19 @@ function OperatorMapContent() {
                     </div>
                   )}
 
-                  {/* Multiple Routes Selector (if > 1) */}
                   {(selectedRepairAssignment.routes?.length ?? 0) > 1 && (
                     <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      <span className="font-mono text-[10px] uppercase font-bold text-slate-500 shrink-0">
+                      <span className="font-geist-mono text-[10px] uppercase text-[#8A8A8A] shrink-0">
                         Route:
                       </span>
                       {selectedRepairAssignment.routes!.map((r, rIdx) => (
                         <button
                           key={`repair-tab-${r.resourceId}-${rIdx}`}
                           onClick={() => setActiveRepairRouteIndex(rIdx)}
-                          className={`px-2 py-1 rounded text-xs font-mono font-semibold transition-all shrink-0 ${
+                          className={`px-2 py-1 rounded text-xs font-geist-mono font-medium transition-all shrink-0 ${
                             rIdx === activeRepairRouteIndex
-                              ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-400'
-                              : isLight
-                                ? 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
-                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                              ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                              : 'bg-[#1C1C1C] text-[#A3A3A3] hover:bg-[#232323] border border-[#262626]'
                           }`}
                         >
                           {r.resourceId} (#{rIdx + 1})
@@ -1050,87 +955,82 @@ function OperatorMapContent() {
                     </div>
                   )}
 
-                  {/* Active Repair Route Telemetry Bar */}
                   {activeRepairRoute && activeRepairRouteMetrics && (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/50">
+                      <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#1C1C1C] border border-[#262626]">
                         <div>
-                          <div className="text-[10px] text-slate-500 font-mono uppercase">
+                          <div className="text-[10px] text-[#8A8A8A] font-geist-mono uppercase">
                             Unit:{' '}
-                            <span className="font-bold text-blue-700 dark:text-blue-300">
+                            <span className="font-semibold text-[#38BDF8]">
                               {activeRepairRoute.resourceId}
                             </span>
                           </div>
-                          <div className="font-mono text-sm font-bold text-blue-900 dark:text-blue-100">
-                            {formatDistanceKm(activeRepairRouteMetrics.distanceKm)} •{' '}
+                          <div className="font-geist-mono text-sm font-semibold text-[#FAFAFA] tabular-nums">
+                            {formatDistanceKm(activeRepairRouteMetrics.distanceKm)} ·{' '}
                             {formatDurationMinutes(activeRepairRouteMetrics.durationMinutes)}
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-700 shadow-sm">
+                          <span className="text-[10px] font-geist-mono px-2 py-0.5 rounded font-semibold uppercase bg-[#141414] text-[#38BDF8] border border-[#38BDF8]/30">
                             {routeMode === 'ROAD' ? 'OSRM Road' : 'Direct / Air'}
                           </span>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                          <div className="text-[10px] text-[#8A8A8A] font-geist-mono mt-0.5">
                             {activeRepairRoute.stops?.length ?? 0} Stops
                           </div>
                         </div>
                       </div>
 
-                      {/* Road Route Unavailable Warning if OSRM failed */}
                       {routeMode === 'ROAD' &&
                         activeRepairRouteMetrics.hasUnavailableRoadSegments && (
-                          <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-200 text-xs space-y-1">
-                            <div className="font-bold flex items-center gap-1.5">
-                              <span className="material-symbols-outlined text-[15px] text-amber-600">
-                                warning
-                              </span>
+                          <div className="p-2 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24] text-xs space-y-1">
+                            <div className="font-semibold flex items-center gap-1.5">
+                              <IconInfo className="w-3.5 h-3.5" />
                               <span>Road Route Geometry Unavailable</span>
                             </div>
-                            <p className="text-[11px] leading-tight text-amber-900/90 dark:text-amber-300/90">
+                            <p className="text-[11px] leading-tight text-[#A3A3A3]">
                               OSRM road network routing could not calculate a valid road route for
                               this repair segment.
                             </p>
                             <button
                               onClick={() => setRouteMode('DIRECT')}
-                              className="mt-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-mono text-[11px] font-bold transition-colors shadow-sm"
+                              className="mt-1 px-2.5 py-1 rounded bg-[#FBBF24] hover:bg-[#FCD34D] text-[#0A0A0A] font-geist-mono text-[11px] font-semibold transition-colors"
                             >
                               Switch to Direct / Air Mode
                             </button>
                           </div>
                         )}
 
-                      {/* Ordered Stops List */}
                       {activeRepairStops.length > 0 && (
                         <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                          <span className="font-mono text-[10px] uppercase font-bold text-slate-500">
+                          <span className="font-geist-mono text-[10px] uppercase text-[#8A8A8A]">
                             Ordered Repair Sequence:
                           </span>
                           <div className="space-y-1">
                             {activeRepairStops.map((stop, sIdx) => (
                               <div
                                 key={`stop-row-${sIdx}-${stop.targetId}`}
-                                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/50 text-[11px]"
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#1C1C1C] border border-[#262626] text-[11px]"
                               >
                                 <div className="flex items-center gap-1.5 truncate">
                                   {stop.isStart ? (
-                                    <span className="w-4 h-4 rounded-full bg-emerald-600 text-white font-mono font-bold text-[9px] flex items-center justify-center shrink-0">
+                                    <span className="w-4 h-4 rounded-full bg-[#4ADE80] text-[#0A0A0A] font-geist-mono font-bold text-[9px] flex items-center justify-center shrink-0">
                                       A
                                     </span>
                                   ) : stop.isEnd ? (
-                                    <span className="w-4 h-4 rounded-full bg-rose-600 text-white font-mono font-bold text-[9px] flex items-center justify-center shrink-0">
+                                    <span className="w-4 h-4 rounded-full bg-[#F87171] text-[#0A0A0A] font-geist-mono font-bold text-[9px] flex items-center justify-center shrink-0">
                                       B
                                     </span>
                                   ) : (
-                                    <span className="w-4 h-4 rounded-full bg-blue-600 text-white font-mono font-bold text-[9px] flex items-center justify-center shrink-0">
+                                    <span className="w-4 h-4 rounded-full bg-[#38BDF8] text-[#0A0A0A] font-geist-mono font-bold text-[9px] flex items-center justify-center shrink-0">
                                       {stop.stopNumber}
                                     </span>
                                   )}
-                                  <span className="font-mono text-slate-800 dark:text-slate-200 truncate">
+                                  <span className="font-geist-mono text-[#FAFAFA] truncate">
                                     {stop.label}
                                   </span>
                                 </div>
                                 {stop.estimatedArrivalMinutes !== undefined && (
-                                  <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                                  <span className="font-geist-mono text-[10px] text-[#8A8A8A] shrink-0 tabular-nums">
                                     ~{Math.round(stop.estimatedArrivalMinutes)} min
                                   </span>
                                 )}
@@ -1146,80 +1046,45 @@ function OperatorMapContent() {
 
             {/* Filter Dropdowns, Assignment Plan Selector, Route Telemetry & Tile Theme */}
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Urgency Filter */}
               <div className={`flex items-center ${hudCardClass} rounded-lg px-2.5 py-1 text-xs`}>
-                <span
-                  className={`mr-1.5 font-mono text-[10px] uppercase font-bold ${
-                    isLight ? 'text-slate-500' : 'text-slate-400'
-                  }`}
-                >
+                <span className="mr-1.5 font-geist-mono text-[10px] uppercase text-[#8A8A8A]">
                   Urgency:
                 </span>
                 <select
                   value={urgencyFilter}
                   onChange={(e) => setUrgencyFilter(e.target.value as 'ALL' | UrgencyLevel)}
-                  className={`bg-transparent border-0 p-0 pr-4 text-xs font-semibold focus:ring-0 cursor-pointer ${
-                    isLight ? 'text-slate-800' : 'text-slate-200'
-                  }`}
+                  className="bg-transparent border-0 p-0 pr-4 text-xs font-medium text-[#FAFAFA] focus:ring-0 cursor-pointer"
                 >
-                  <option
-                    value="ALL"
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="ALL" className="bg-[#141414] text-[#FAFAFA]">
                     All Urgencies ({requests.length})
                   </option>
-                  <option
-                    value="CRITICAL"
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="CRITICAL" className="bg-[#141414] text-[#FAFAFA]">
                     Critical Only
                   </option>
-                  <option
-                    value="HIGH"
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="HIGH" className="bg-[#141414] text-[#FAFAFA]">
                     High Only
                   </option>
-                  <option
-                    value="MEDIUM"
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="MEDIUM" className="bg-[#141414] text-[#FAFAFA]">
                     Medium Only
                   </option>
-                  <option
-                    value="LOW"
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="LOW" className="bg-[#141414] text-[#FAFAFA]">
                     Low Only
                   </option>
                 </select>
               </div>
 
-              {/* Active Assignment Plan Selector */}
               {assignments.length > 0 && (
                 <div className={`flex items-center ${hudCardClass} rounded-lg px-2.5 py-1 text-xs`}>
-                  <span
-                    className={`mr-1.5 font-mono text-[10px] uppercase font-bold ${
-                      isLight ? 'text-slate-500' : 'text-slate-400'
-                    }`}
-                  >
+                  <span className="mr-1.5 font-geist-mono text-[10px] uppercase text-[#8A8A8A]">
                     Plan:
                   </span>
                   <select
                     value={selectedAssignment?.id ?? selectedAssignmentId}
                     onChange={(e) => setSelectedAssignmentId(e.target.value)}
-                    className={`bg-transparent border-0 p-0 pr-4 text-xs font-semibold focus:ring-0 cursor-pointer max-w-[180px] truncate ${
-                      isLight ? 'text-slate-800' : 'text-slate-200'
-                    }`}
+                    className="bg-transparent border-0 p-0 pr-4 text-xs font-medium text-[#FAFAFA] focus:ring-0 cursor-pointer max-w-[180px] truncate"
                   >
                     {assignments.map((a) => (
-                      <option
-                        key={a.id}
-                        value={a.id}
-                        className={
-                          isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'
-                        }
-                      >
+                      <option key={a.id} value={a.id} className="bg-[#141414] text-[#FAFAFA]">
                         {a.id} ({a.status})
                       </option>
                     ))}
@@ -1227,16 +1092,11 @@ function OperatorMapContent() {
                 </div>
               )}
 
-              {/* Request Selector: Single source of truth for request-based route display */}
               <div
                 className={`flex items-center ${hudCardClass} rounded-lg px-2.5 py-1 text-xs`}
                 data-testid="request-selector-container"
               >
-                <span
-                  className={`mr-1.5 font-mono text-[10px] uppercase font-bold ${
-                    isLight ? 'text-slate-500' : 'text-slate-400'
-                  }`}
-                >
+                <span className="mr-1.5 font-geist-mono text-[10px] uppercase text-[#8A8A8A]">
                   Request:
                 </span>
                 <select
@@ -1253,33 +1113,21 @@ function OperatorMapContent() {
                       }
                     }
                   }}
-                  className={`bg-transparent border-0 p-0 pr-4 text-xs font-semibold focus:ring-0 cursor-pointer max-w-[190px] truncate ${
-                    isLight ? 'text-slate-800' : 'text-slate-200'
-                  }`}
+                  className="bg-transparent border-0 p-0 pr-4 text-xs font-medium text-[#FAFAFA] focus:ring-0 cursor-pointer max-w-[190px] truncate"
                 >
-                  <option
-                    value=""
-                    className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'}
-                  >
+                  <option value="" className="bg-[#141414] text-[#FAFAFA]">
                     None (No route displayed)
                   </option>
                   {requests.map((r) => (
-                    <option
-                      key={r.id}
-                      value={r.id}
-                      className={
-                        isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100'
-                      }
-                    >
-                      {r.id} ({r.urgency} • {r.peopleCount} pax)
+                    <option key={r.id} value={r.id} className="bg-[#141414] text-[#FAFAFA]">
+                      {r.id} ({r.urgency} · {r.peopleCount} pax)
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Route Mode Selector (Road Route vs Direct / Air) */}
               <div
-                className={`flex items-center ${hudCardClass} rounded-lg p-0.5 text-xs shadow-sm`}
+                className={`flex items-center ${hudCardClass} rounded-lg p-0.5 text-xs`}
                 role="group"
                 aria-label="Route Mode Selector"
               >
@@ -1287,116 +1135,90 @@ function OperatorMapContent() {
                   type="button"
                   data-testid="route-mode-road-btn"
                   onClick={() => handleSwitchToRoadMode()}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all flex items-center gap-1.5 ${
                     routeMode === 'ROAD'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : isLight
-                        ? 'text-slate-600 hover:text-slate-900'
-                        : 'text-slate-300 hover:text-white'
+                      ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                      : 'text-[#A3A3A3] hover:text-[#FAFAFA]'
                   }`}
                   title="Road Route Mode: Follows real OSRM road network geometry."
                 >
-                  <span className="material-symbols-outlined text-[14px]">directions_car</span>
                   <span>Road Route</span>
                 </button>
                 <button
                   type="button"
                   data-testid="route-mode-direct-btn"
                   onClick={() => setRouteMode('DIRECT')}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all flex items-center gap-1.5 ${
                     routeMode === 'DIRECT'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : isLight
-                        ? 'text-slate-600 hover:text-slate-900'
-                        : 'text-slate-300 hover:text-white'
+                      ? 'bg-[#FAFAFA] text-[#0A0A0A]'
+                      : 'text-[#A3A3A3] hover:text-[#FAFAFA]'
                   }`}
                   title="Direct / Air Mode: Shows straight-line transit vectors between stops."
                 >
-                  <span className="material-symbols-outlined text-[14px]">airplanemode_active</span>
                   <span>Direct / Air</span>
                 </button>
               </div>
 
-              {/* Tile Style Toggle (Light Standard OSM Default / Dark Tactical Option) */}
               <button
                 type="button"
                 onClick={() => setTileTheme((t) => (t === 'dark' ? 'standard' : 'dark'))}
-                className={`flex items-center gap-1 ${hudCardClass} rounded-lg px-2.5 py-1 text-xs transition-colors ${
-                  isLight ? 'hover:bg-slate-50 text-slate-700' : 'hover:text-white text-slate-300'
-                }`}
+                className={`flex items-center gap-1.5 ${hudCardClass} rounded-lg px-2.5 py-1 text-xs hover:bg-[#1C1C1C] text-[#A3A3A3] hover:text-[#FAFAFA] transition-colors`}
                 title="Toggle OpenStreetMap Tile Theme"
               >
-                <span className="material-symbols-outlined text-[14px]">
-                  {tileTheme === 'dark' ? 'dark_mode' : 'light_mode'}
-                </span>
-                <span className="font-mono text-[10px] font-semibold">
+                <span className="font-geist-mono text-[10px] font-semibold">
                   {tileTheme === 'dark' ? 'DARK TACTICAL' : 'STANDARD OSM'}
                 </span>
               </button>
 
-              {/* Route Distance / Duration Summary Badge - displayed ONLY when an active request route is selected */}
               {selectedEntity?.type === 'incident' && activeRouteMetrics && (
                 <div
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border ${
-                    isLight
-                      ? 'bg-blue-50/95 border-blue-200 text-blue-900 shadow-lg'
-                      : 'bg-sky-950/90 border-sky-500/50 text-sky-200 shadow-xl'
-                  }`}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-geist-mono font-medium border bg-[#141414]/95 border-[#38BDF8]/40 text-[#38BDF8] shadow-xl tabular-nums"
                   data-testid="route-summary-badge"
                 >
-                  <span className="material-symbols-outlined text-[14px]">
-                    {routeMode === 'DIRECT' ? 'airplanemode_active' : 'directions_car'}
-                  </span>
                   <span>
-                    Route ({activeRouteForIncident?.resourceId}) •{' '}
-                    {formatDistanceKm(activeRouteMetrics.distanceKm)} •{' '}
-                    {formatDurationMinutes(activeRouteMetrics.durationMinutes)} •{' '}
+                    Route ({activeRouteForIncident?.resourceId}) ·{' '}
+                    {formatDistanceKm(activeRouteMetrics.distanceKm)} ·{' '}
+                    {formatDurationMinutes(activeRouteMetrics.durationMinutes)} ·{' '}
                     {getRouteSourceLabel(activeRouteMetrics.source, routeMode)}
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Road Route Unavailable Notice Banner with Direct Switch Action */}
             {routeMode === 'ROAD' && hasUnavailableRoadSegments && (
               <div
                 data-testid="road-route-unavailable-banner"
-                className="bg-amber-500/10 border border-amber-500/50 text-amber-900 dark:text-amber-100 rounded-xl p-3 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg backdrop-blur-md animate-in fade-in max-w-xl"
+                className="bg-[#141414]/95 border border-[#FBBF24]/40 text-[#FBBF24] rounded-xl p-3 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xl backdrop-blur-md max-w-xl"
               >
                 <div className="flex items-start sm:items-center gap-2">
-                  <span className="material-symbols-outlined text-amber-600 text-lg flex-shrink-0 mt-0.5 sm:mt-0">
-                    warning
-                  </span>
-                  <div>
-                    <p className="font-semibold text-amber-900 dark:text-amber-100 leading-snug">
-                      Road route unavailable. OSRM could not calculate a valid road route for this
-                      segment. Switch to Direct / Air mode to view a straight-line estimate.
-                    </p>
-                  </div>
+                  <IconInfo className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
+                  <p className="font-medium leading-snug text-[#FAFAFA]">
+                    Road route unavailable. OSRM could not calculate a valid road route for this
+                    segment. Switch to Direct / Air mode to view a straight-line estimate.
+                  </p>
                 </div>
                 <button
                   type="button"
                   data-testid="switch-to-direct-air-btn"
                   onClick={() => setRouteMode('DIRECT')}
-                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-semibold rounded-lg text-xs transition-colors whitespace-nowrap shadow-sm flex items-center gap-1 shrink-0 self-end sm:self-center"
+                  className="px-3 py-1.5 bg-[#FBBF24] hover:bg-[#FCD34D] text-[#0A0A0A] font-semibold rounded-lg text-xs transition-colors whitespace-nowrap flex items-center gap-1 shrink-0 self-end sm:self-center"
                 >
                   <span>Switch to Direct / Air Route</span>
-                  <span aria-hidden="true">&rarr;</span>
+                  <IconChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            {/* Direct / Air Mode Active Banner with Switch Back to Road Action */}
             {routeMode === 'DIRECT' && (
               <div
                 data-testid="direct-air-active-banner"
-                className="bg-sky-500/10 border border-sky-500/40 text-sky-900 dark:text-sky-100 rounded-xl p-2.5 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-lg backdrop-blur-md animate-in fade-in max-w-xl"
+                className="bg-[#141414]/95 border border-[#38BDF8]/40 text-[#FAFAFA] rounded-xl p-2.5 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-xl backdrop-blur-md max-w-xl"
               >
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-[10px] tracking-wider uppercase px-1.5 py-0.5 rounded bg-sky-200 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200 shrink-0">
+                  <span className="font-semibold text-[10px] tracking-wider uppercase px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#38BDF8] border border-[#38BDF8]/30 shrink-0 font-geist-mono">
                     DIRECT / AIR MODE
                   </span>
-                  <span>
+                  <span className="text-[#A3A3A3]">
                     Direct / Air-style straight-line transit vectors shown. Connecting route stops
                     via straight-line geographic estimates.
                   </span>
@@ -1405,7 +1227,7 @@ function OperatorMapContent() {
                   type="button"
                   data-testid="switch-to-road-route-btn"
                   onClick={() => handleSwitchToRoadMode()}
-                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-xs transition-colors whitespace-nowrap shadow-sm shrink-0 self-end sm:self-center"
+                  className="px-3 py-1 bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A] font-semibold rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 self-end sm:self-center"
                 >
                   Switch to Road Route
                 </button>
@@ -1416,29 +1238,9 @@ function OperatorMapContent() {
           {/* Top Center Dynamic Route Geometry Banner */}
           <div className="absolute top-3 right-16 z-20 pointer-events-none max-w-sm hidden xl:block">
             <div className={`${hudCardClass} px-3 py-1.5 rounded-xl flex items-center gap-2`}>
-              <span
-                className={`material-symbols-outlined text-sm flex-shrink-0 ${
-                  routeMode === 'DIRECT'
-                    ? 'text-sky-500'
-                    : (activeRouteMetrics?.source ?? routeSummary.overallSource) === 'OSRM'
-                      ? 'text-blue-600'
-                      : (activeRouteMetrics?.source ?? routeSummary.overallSource) === 'MIXED'
-                        ? 'text-sky-600'
-                        : 'text-amber-500'
-                }`}
-              >
-                {routeMode === 'DIRECT'
-                  ? 'airplanemode_active'
-                  : (activeRouteMetrics?.source ?? routeSummary.overallSource) === 'STRAIGHT_LINE'
-                    ? 'info'
-                    : 'alt_route'}
-              </span>
-              <p
-                className={`text-[11px] leading-tight ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
-              >
-                <strong
-                  className={`font-semibold ${isLight ? 'text-slate-900' : 'text-amber-300'}`}
-                >
+              <IconInfo className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
+              <p className="text-[11px] leading-tight text-[#A3A3A3]">
+                <strong className="font-semibold text-[#FAFAFA]">
                   {routeMode === 'DIRECT'
                     ? 'Direct / Air-style transit vectors shown.'
                     : activeRouteMetrics?.source === 'OSRM' ||
@@ -1466,73 +1268,54 @@ function OperatorMapContent() {
               <button
                 type="button"
                 onClick={() => triggerAction('zoom-in')}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  isLight
-                    ? 'hover:bg-slate-100 text-slate-700'
-                    : 'hover:bg-slate-800 text-slate-200'
-                }`}
+                className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[#1C1C1C] text-[#FAFAFA]"
                 title="Zoom In"
+                aria-label="Zoom In"
               >
-                <span className="material-symbols-outlined text-base">add</span>
+                <IconPlus className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => triggerAction('zoom-out')}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  isLight
-                    ? 'hover:bg-slate-100 text-slate-700'
-                    : 'hover:bg-slate-800 text-slate-200'
-                }`}
+                className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[#1C1C1C] text-[#FAFAFA] font-geist-mono text-base"
                 title="Zoom Out"
+                aria-label="Zoom Out"
               >
-                <span className="material-symbols-outlined text-base">remove</span>
+                −
               </button>
-              <div className={`h-px my-0.5 ${isLight ? 'bg-slate-200' : 'bg-slate-700'}`} />
+              <div className="h-px my-0.5 bg-[#262626]" />
               <button
                 type="button"
                 onClick={() => triggerAction('center-critical')}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  isLight ? 'hover:bg-slate-100 text-red-600' : 'hover:bg-slate-800 text-red-400'
-                }`}
+                className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[#1C1C1C] text-[#F87171] font-geist-mono text-xs font-bold"
                 title="Center on Critical Incident"
+                aria-label="Center on Critical Incident"
               >
-                <span className="material-symbols-outlined text-base">center_focus_strong</span>
+                +C
               </button>
               <button
                 type="button"
                 onClick={() => triggerAction('fit')}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-                  isLight ? 'hover:bg-slate-100 text-blue-600' : 'hover:bg-slate-800 text-teal-400'
-                }`}
+                className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[#1C1C1C] text-[#2DD4BF] font-geist-mono text-[10px] font-bold"
                 title="Fit to All Visible Markers"
+                aria-label="Fit to All Visible Markers"
               >
-                <span className="material-symbols-outlined text-base">crop_free</span>
+                FIT
               </button>
             </div>
 
-            {/* Compass HUD */}
             <div
-              className={`w-9 h-9 rounded-full ${hudCardClass} flex items-center justify-center self-center font-mono text-[11px] font-bold relative`}
+              className={`w-9 h-9 rounded-full ${hudCardClass} flex items-center justify-center self-center font-geist-mono text-[10px] font-bold`}
+              title="North Up"
             >
-              <span className="text-[9px] text-red-500 absolute top-0.5 font-bold">N</span>
-              <span
-                className={`material-symbols-outlined text-xs rotate-45 ${
-                  isLight ? 'text-slate-500' : 'text-slate-400'
-                }`}
-              >
-                navigation
-              </span>
+              <span className="text-[#F87171]">N</span>
             </div>
           </div>
 
           {/* Floating Map Legend (Bottom-Left) */}
           <div className="absolute bottom-6 left-3 z-20 hidden sm:block">
             <div className={`${hudCardClass} p-2.5 rounded-xl space-y-1.5 text-[11px]`}>
-              <div
-                className={`text-[10px] font-mono uppercase font-bold mb-1 ${
-                  isLight ? 'text-slate-500' : 'text-slate-400'
-                }`}
-              >
+              <div className="text-[10px] font-geist-mono uppercase text-[#8A8A8A] mb-1">
                 Map &amp; Route Key
               </div>
               <div className="flex items-center gap-2">
@@ -1540,52 +1323,40 @@ function OperatorMapContent() {
                 <span>Road Route (OSRM)</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-4 h-1.5 rounded-full bg-[#4285F4] ring-1 ring-white/80 inline-block shadow-sm" />
-                <span className="font-medium text-blue-600 dark:text-blue-400">
-                  Repair Route (Google Maps Road)
-                </span>
+                <span className="w-4 h-1.5 rounded-full bg-[#38BDF8] inline-block" />
+                <span className="text-[#38BDF8]">Repair Route</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-4 h-0 border-t-2 border-dashed border-[#0f766e] inline-block" />
+                <span className="w-4 h-0 border-t-2 border-dashed border-[#2DD4BF] inline-block" />
                 <span>Straight-Line (Boat/Air/Fallback)</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-full bg-red-600 border border-red-300 animate-pulse" />
+                <span className="w-3 h-3 rounded-full bg-[#F87171] animate-pulse" />
                 <span>Critical Distress (DB: REAL / SIMULATED)</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-full bg-amber-600 border border-amber-300" />
+                <span className="w-3 h-3 rounded-full bg-[#FB923C]" />
                 <span>High Urgency Incident (DB)</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-full bg-yellow-500 border border-yellow-200" />
+                <span className="w-3 h-3 rounded-full bg-[#FBBF24]" />
                 <span>Moderate / Low Incident (DB)</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded bg-teal-600 border border-teal-300 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[10px] text-white">
-                    directions_boat
-                  </span>
-                </span>
+                <span className="w-3 h-3 rounded bg-[#2DD4BF]" />
                 <span>Reference Fleet [SIMULATED]</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded bg-emerald-700 border border-emerald-300 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[10px] text-white">
-                    night_shelter
-                  </span>
-                </span>
-                <span>Reference Shelter [SIMULATED • Unverified]</span>
+                <span className="w-3 h-3 rounded bg-[#4ADE80]" />
+                <span>Reference Shelter [SIMULATED · Unverified]</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded border border-dashed border-red-500 bg-red-500/20 inline-block" />
+                <span className="w-3 h-3 rounded border border-dashed border-[#F87171] bg-[#F87171]/20 inline-block" />
                 <span>Reference Hazard Zone [SIMULATED]</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-full bg-cyan-600 border border-cyan-300 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[10px] text-white">waves</span>
-                </span>
-                <span className="text-slate-200">River Discharge Station (Context)</span>
+                <span className="w-3 h-3 rounded-full bg-[#2DD4BF]/40 border border-[#2DD4BF]" />
+                <span>River Discharge Station (Context)</span>
               </div>
             </div>
           </div>
@@ -1615,11 +1386,9 @@ function OperatorMapContent() {
           />
         </div>
 
-        {/* ========================================================================= */}
-        {/* 2. SELECTED ENTITY DETAIL INSPECTOR PANEL                                 */}
-        {/* ========================================================================= */}
+        {/* SELECTED ENTITY DETAIL INSPECTOR PANEL */}
         <aside
-          className={`w-full lg:w-96 bg-surface-container-lowest border-l border-outline-variant shadow-2xl z-20 flex flex-col justify-between overflow-y-auto transition-transform duration-300 ${
+          className={`w-full lg:w-96 bg-[#141414] border-l border-[#262626] shadow-2xl z-20 flex flex-col justify-between overflow-y-auto transition-transform duration-300 ${
             selectedEntity
               ? 'translate-y-0 lg:translate-x-0'
               : 'translate-y-full lg:translate-x-full'
@@ -1657,7 +1426,7 @@ export default function OperatorMapPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-100 flex items-center justify-center text-blue-700 font-mono text-xs">
+        <div className="min-h-screen bg-[#0A0A0A] flex items-center justify-center text-[#8A8A8A] font-geist-mono text-xs">
           Loading Operations GIS Canvas...
         </div>
       }

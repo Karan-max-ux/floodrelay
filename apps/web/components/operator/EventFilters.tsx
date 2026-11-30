@@ -7,6 +7,7 @@ import type {
   EventEntityType,
   EventProcessingStatus,
 } from '@/lib/api/types';
+import { IconClose } from './OperatorIcons';
 
 export interface EventFiltersProps {
   filters: ListOperationalEventsFilter;
@@ -46,19 +47,18 @@ export function EventFilters({ filters, onChange, onReset, className = '' }: Eve
 
   return (
     <div
-      className={`p-3 bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-wrap items-center gap-3 text-xs ${className}`}
+      className={`p-3.5 bg-[#141414] border border-[#262626] rounded-xl flex flex-wrap items-end gap-3 text-xs text-[#FAFAFA] ${className}`}
       data-testid="event-filters"
     >
-      {/* Event Type Filter */}
-      <div className="flex flex-col gap-1 min-w-[140px]">
+      <div className="flex flex-col gap-1 min-w-[160px]">
         <label
-          className="text-[11px] font-semibold text-on-surface-variant"
+          className="text-[10px] font-geist-mono uppercase text-[#8A8A8A]"
           htmlFor="filterEventType"
         >
           Event Type
         </label>
         <select
-          className="h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-on-surface font-medium focus:ring-1 focus:ring-primary"
+          className="h-9 px-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] text-xs font-medium focus:outline-none focus:border-[#FAFAFA]/40"
           id="filterEventType"
           onChange={(e) =>
             onChange({
@@ -78,16 +78,15 @@ export function EventFilters({ filters, onChange, onReset, className = '' }: Eve
         </select>
       </div>
 
-      {/* Entity Type Filter */}
-      <div className="flex flex-col gap-1 min-w-[120px]">
+      <div className="flex flex-col gap-1 min-w-[140px]">
         <label
-          className="text-[11px] font-semibold text-on-surface-variant"
+          className="text-[10px] font-geist-mono uppercase text-[#8A8A8A]"
           htmlFor="filterEntityType"
         >
           Entity Type
         </label>
         <select
-          className="h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-on-surface font-medium focus:ring-1 focus:ring-primary"
+          className="h-9 px-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] text-xs font-medium focus:outline-none focus:border-[#FAFAFA]/40"
           id="filterEntityType"
           onChange={(e) =>
             onChange({
@@ -107,13 +106,15 @@ export function EventFilters({ filters, onChange, onReset, className = '' }: Eve
         </select>
       </div>
 
-      {/* Processing Status Filter */}
-      <div className="flex flex-col gap-1 min-w-[130px]">
-        <label className="text-[11px] font-semibold text-on-surface-variant" htmlFor="filterStatus">
+      <div className="flex flex-col gap-1 min-w-[140px]">
+        <label
+          className="text-[10px] font-geist-mono uppercase text-[#8A8A8A]"
+          htmlFor="filterStatus"
+        >
           Status
         </label>
         <select
-          className="h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-on-surface font-medium focus:ring-1 focus:ring-primary"
+          className="h-9 px-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] text-xs font-medium focus:outline-none focus:border-[#FAFAFA]/40"
           id="filterStatus"
           onChange={(e) =>
             onChange({
@@ -133,16 +134,15 @@ export function EventFilters({ filters, onChange, onReset, className = '' }: Eve
         </select>
       </div>
 
-      {/* Entity ID Search */}
-      <div className="flex flex-col gap-1 min-w-[140px] flex-1">
+      <div className="flex flex-col gap-1 min-w-[160px] flex-1">
         <label
-          className="text-[11px] font-semibold text-on-surface-variant"
+          className="text-[10px] font-geist-mono uppercase text-[#8A8A8A]"
           htmlFor="filterEntityId"
         >
           Target Entity ID
         </label>
         <input
-          className="h-9 px-2.5 rounded-lg bg-surface border border-outline-variant text-on-surface font-mono placeholder:text-outline text-xs focus:ring-1 focus:ring-primary"
+          className="h-9 px-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] font-geist-mono placeholder:text-[#8A8A8A] text-xs focus:outline-none focus:border-[#FAFAFA]/40"
           id="filterEntityId"
           onChange={(e) =>
             onChange({
@@ -157,18 +157,15 @@ export function EventFilters({ filters, onChange, onReset, className = '' }: Eve
         />
       </div>
 
-      {/* Reset Action */}
       {hasActiveFilters && (
-        <div className="flex items-end pt-5">
-          <button
-            className="h-9 px-3 rounded-lg border border-outline-variant text-primary hover:bg-surface-variant font-semibold text-xs transition-colors flex items-center gap-1"
-            onClick={onReset}
-            type="button"
-          >
-            <span className="material-symbols-outlined text-[14px]">filter_alt_off</span>
-            <span>Reset</span>
-          </button>
-        </div>
+        <button
+          className="h-9 px-3 rounded-lg border border-[#333333] bg-[#1C1C1C] text-[#A3A3A3] hover:text-[#FAFAFA] hover:bg-[#232323] font-medium text-xs transition-colors flex items-center gap-1"
+          onClick={onReset}
+          type="button"
+        >
+          <IconClose className="w-3.5 h-3.5" />
+          <span>Reset</span>
+        </button>
       )}
     </div>
   );

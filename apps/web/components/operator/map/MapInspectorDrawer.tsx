@@ -14,6 +14,15 @@ import {
 import { formatRegionDateTime } from '@/lib/region';
 import { UrgencyBadge } from '@/components/ui/UrgencyBadge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import {
+  IconClose,
+  IconInfo,
+  IconMedical,
+  IconFleet,
+  IconAssignments,
+  IconSearch,
+  IconRefresh,
+} from '@/components/operator/OperatorIcons';
 
 export interface MapInspectorDrawerProps {
   selectedEntity: SelectedMapEntity;
@@ -52,10 +61,12 @@ export function MapInspectorDrawer({
 
   if (!selectedEntity) {
     return (
-      <div className="p-8 text-center text-on-surface-variant text-xs space-y-2 my-auto">
-        <span className="material-symbols-outlined text-4xl text-outline">location_searching</span>
-        <p className="font-bold text-on-surface">Tactical Map Inspector</p>
-        <p className="text-[11px]">
+      <div className="p-8 text-center text-[#8A8A8A] text-xs space-y-2.5 my-auto">
+        <div className="w-10 h-10 rounded-full bg-[#1C1C1C] border border-[#262626] flex items-center justify-center mx-auto">
+          <IconSearch className="w-4 h-4 text-[#8A8A8A]" />
+        </div>
+        <p className="font-semibold text-[#FAFAFA]">Tactical Map Inspector</p>
+        <p className="text-[11px] leading-relaxed">
           Click any distress ticket, rescue craft, or shelter marker on the map to inspect full
           telemetry and caller records.
         </p>
@@ -64,40 +75,41 @@ export function MapInspectorDrawer({
   }
 
   return (
-    <div className="p-5 space-y-4 text-xs">
+    <div className="p-5 space-y-4 text-xs text-[#FAFAFA]">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-outline-variant">
-        <div>
-          <span className="font-mono text-[10px] uppercase font-bold text-primary block">
+      <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#262626]">
+        <div className="min-w-0">
+          <span className="font-geist-mono text-[10px] uppercase tracking-wider text-[#2DD4BF] block">
             {selectedEntity.type === 'incident'
               ? 'DISTRESS TICKET'
               : selectedEntity.type === 'craft'
                 ? 'SECTOR CRAFT ASSET'
                 : 'RELIEF FACILITY'}
           </span>
-          <h3 className="font-mono text-base font-bold text-on-surface">
+          <h3 className="font-geist-mono text-sm font-semibold text-[#FAFAFA] truncate mt-0.5">
             {'id' in selectedEntity.item ? selectedEntity.item.id : 'Selected Asset'}
           </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+          aria-label="Close Inspector"
+          className="p-1.5 rounded-md text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C] transition-colors shrink-0"
           title="Close Inspector"
         >
-          <span className="material-symbols-outlined text-[20px]">close</span>
+          <IconClose className="w-4 h-4" />
         </button>
       </div>
 
       {/* ------------------ INCIDENT DETAILS ------------------ */}
       {selectedEntity.type === 'incident' && (
         <div className="space-y-3.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <UrgencyBadge urgency={selectedEntity.item.urgency} />
             <StatusBadge status={selectedEntity.item.status || 'PENDING'} />
             {selectedEntity.item.medicalNeeds && (
-              <span className="px-2 py-0.5 rounded text-[10px] bg-red-100 text-red-900 font-bold flex items-center gap-1">
-                <span className="material-symbols-outlined text-[12px]">medical_services</span>
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-geist-mono bg-[#F87171]/10 text-[#F87171] border border-[#F87171]/30 font-semibold inline-flex items-center gap-1">
+                <IconMedical className="w-3 h-3" />
                 Medical Assistance Required
               </span>
             )}
@@ -106,15 +118,15 @@ export function MapInspectorDrawer({
           {/* Assigned Mission Status & Route Telemetry */}
           {isRouteAssigned && assignedRoute ? (
             <div
-              className="p-3 rounded-lg bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-slate-800 dark:text-slate-100 space-y-2"
+              className="p-3 rounded-lg bg-[#1C1C1C] border border-[#38BDF8]/30 space-y-2"
               data-testid="active-route-card"
             >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-geist-mono text-[10px] font-semibold uppercase tracking-wider text-[#38BDF8] flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse" />
                   Active Route Assigned
                 </span>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200 border border-blue-300 dark:border-blue-700">
+                <span className="font-geist-mono text-[10px] font-medium px-2 py-0.5 rounded bg-[#141414] text-[#38BDF8] border border-[#38BDF8]/30">
                   {routeMode === 'DIRECT'
                     ? 'Direct / Air'
                     : routeMetrics?.source === 'OSRM'
@@ -124,31 +136,27 @@ export function MapInspectorDrawer({
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-0.5">
-                <div className="p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-blue-200/60 dark:border-blue-800/60">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                    Assigned Resource
-                  </span>
+                <div className="p-2 rounded bg-[#141414] border border-[#262626]">
+                  <span className="text-[10px] text-[#8A8A8A] block">Assigned Resource</span>
                   <span
-                    className="font-bold text-slate-900 dark:text-slate-100 text-xs block truncate"
+                    className="font-semibold text-[#FAFAFA] text-xs block truncate"
                     title={assignedResourceName || assignedRoute.resourceId}
                   >
                     {assignedResourceName || assignedRoute.resourceId}
                   </span>
-                  <span className="font-mono text-[9px] text-blue-600 dark:text-blue-400 block mt-0.5">
+                  <span className="font-geist-mono text-[9px] text-[#2DD4BF] block mt-0.5">
                     {assignedResourceType || 'HIGH_WATER_VEHICLE'}
                   </span>
                 </div>
 
-                <div className="p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-blue-200/60 dark:border-blue-800/60">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                    Mission Transit
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-xs block">
+                <div className="p-2 rounded bg-[#141414] border border-[#262626]">
+                  <span className="text-[10px] text-[#8A8A8A] block">Mission Transit</span>
+                  <span className="font-geist-mono font-semibold text-[#FAFAFA] text-xs block tabular-nums">
                     {routeMetrics
-                      ? `${formatDistanceKm(routeMetrics.distanceKm)} • ${formatDurationMinutes(routeMetrics.durationMinutes)}`
+                      ? `${formatDistanceKm(routeMetrics.distanceKm)} · ${formatDurationMinutes(routeMetrics.durationMinutes)}`
                       : 'Calculating...'}
                   </span>
-                  <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                  <span className="font-geist-mono text-[9px] text-[#8A8A8A] block mt-0.5">
                     {routeMetrics?.source === 'OSRM' ? 'Road Network' : 'Straight-Line Vector'}
                   </span>
                 </div>
@@ -159,10 +167,10 @@ export function MapInspectorDrawer({
                   <button
                     type="button"
                     onClick={() => onSelectResource(null)}
-                    className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                    className="text-[10px] font-medium text-[#38BDF8] hover:underline inline-flex items-center gap-1"
                     title="Deselect this resource and hide its route"
                   >
-                    <span className="material-symbols-outlined text-[13px]">close</span>
+                    <IconClose className="w-3 h-3" />
                     Deselect resource
                   </button>
                 </div>
@@ -170,35 +178,31 @@ export function MapInspectorDrawer({
             </div>
           ) : planningError ? (
             <div
-              className="p-3 rounded-lg bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 space-y-1.5"
+              className="p-3 rounded-lg bg-[#F87171]/10 border border-[#F87171]/30 text-[#F87171] space-y-1.5"
               data-testid="planning-error-notice"
             >
-              <div className="flex items-center gap-1.5 font-bold text-[11px] text-rose-800 dark:text-rose-200">
-                <span className="material-symbols-outlined text-[16px] text-rose-600 dark:text-rose-400">
-                  error
-                </span>
+              <div className="flex items-center gap-1.5 font-semibold text-[11px]">
+                <IconInfo className="w-3.5 h-3.5 shrink-0" />
                 <span>Resource Assignment Unavailable</span>
               </div>
-              <p className="text-[11px] text-rose-900/90 dark:text-rose-300/90 leading-relaxed">
+              <p className="text-[11px] text-[#FAFAFA]/85 leading-relaxed">
                 {formatUnservedReason(planningError.reason, planningError.message)}
               </p>
-              <div className="font-mono text-[10px] text-rose-700/80 dark:text-rose-400/80">
+              <div className="font-geist-mono text-[10px] text-[#F87171]/90">
                 Constraint: {planningError.reason}
               </div>
             </div>
           ) : selectedResourceId ? (
             <div
-              className="p-3 rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-start gap-2.5"
+              className="p-3 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24] flex items-start gap-2.5"
               data-testid="no-route-available-notice"
             >
-              <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-base shrink-0 mt-0.5">
-                wrong_location
-              </span>
+              <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <div className="font-bold text-[11px] text-amber-800 dark:text-amber-200">
+                <div className="font-semibold text-[11px]">
                   No route available for this request and resource.
                 </div>
-                <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                <div className="text-[10px] text-[#FAFAFA]/80">
                   The selected resource ({assignedResourceName || selectedResourceId}) has no active
                   rescue route connecting to ticket {selectedEntity.item.id}.
                 </div>
@@ -206,17 +210,13 @@ export function MapInspectorDrawer({
             </div>
           ) : (
             <div
-              className="p-3 rounded-lg bg-teal-50/90 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-100 flex items-start gap-2.5"
+              className="p-3 rounded-lg bg-[#2DD4BF]/10 border border-[#2DD4BF]/30 text-[#2DD4BF] flex items-start gap-2.5"
               data-testid="no-route-assigned-prompt"
             >
-              <span className="material-symbols-outlined text-teal-600 dark:text-teal-400 text-base shrink-0 mt-0.5">
-                assignment
-              </span>
+              <IconAssignments className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <div className="font-bold text-[11px] text-teal-800 dark:text-teal-200">
-                  No rescue route assigned yet
-                </div>
-                <div className="text-[10px] text-teal-700/80 dark:text-teal-300/80">
+                <div className="font-semibold text-[11px]">No rescue route assigned yet</div>
+                <div className="text-[10px] text-[#FAFAFA]/80 leading-relaxed">
                   No route assigned to this request yet. Click Plan Assignment below to calculate
                   rescue mission.
                 </div>
@@ -225,21 +225,19 @@ export function MapInspectorDrawer({
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">
-                Headcount Awaiting Rescue
-              </span>
-              <span className="font-bold text-on-surface text-base">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Headcount Awaiting Rescue</span>
+              <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                 {selectedEntity.item.peopleCount} Passengers
               </span>
             </div>
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">Intake Provenance</span>
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Intake Provenance</span>
               <span
-                className={`inline-flex items-center font-mono font-bold text-[11px] px-1.5 py-0.5 rounded mt-0.5 ${
+                className={`inline-flex items-center font-geist-mono font-semibold text-[10px] px-1.5 py-0.5 rounded mt-1 border ${
                   selectedEntity.item.source === 'SIMULATED'
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                    : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                    ? 'bg-[#FBBF24]/10 text-[#FBBF24] border-[#FBBF24]/30'
+                    : 'bg-[#4ADE80]/10 text-[#4ADE80] border-[#4ADE80]/30'
                 }`}
               >
                 {selectedEntity.item.source === 'SIMULATED' ? 'SIMULATED' : 'REAL / REPORTED'}
@@ -248,35 +246,32 @@ export function MapInspectorDrawer({
           </div>
 
           <div>
-            <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-1">
+            <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
               Precise Geographic Coordinates
             </span>
-            <div className="p-2 rounded-lg bg-surface font-mono text-on-surface border border-outline-variant/40 flex items-center justify-between">
-              <span>
-                {selectedEntity.item.lat.toFixed(6)}° N,{' '}
-                {Math.abs(selectedEntity.item.lng).toFixed(6)}°{' '}
-                {selectedEntity.item.lng >= 0 ? 'E' : 'W'}
-              </span>
-              <span className="material-symbols-outlined text-primary text-base">pin_drop</span>
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] font-geist-mono text-[#FAFAFA] border border-[#262626] tabular-nums">
+              {selectedEntity.item.lat.toFixed(6)}° N,{' '}
+              {Math.abs(selectedEntity.item.lng).toFixed(6)}°{' '}
+              {selectedEntity.item.lng >= 0 ? 'E' : 'W'}
             </div>
           </div>
 
           <div>
-            <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-1">
+            <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
               Caller Situation &amp; Notes
             </span>
-            <p className="p-3 rounded-lg bg-surface border border-outline-variant/40 text-on-surface leading-relaxed">
+            <p className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA] leading-relaxed">
               {selectedEntity.item.notes || 'No specific caller instructions logged.'}
             </p>
           </div>
 
           {selectedEntity.item.isFlaggedDuplicate && (
-            <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-950">
-              <div className="flex items-center gap-1.5 font-bold text-[11px] text-amber-800">
-                <span className="material-symbols-outlined text-[16px]">warning</span>
+            <div className="p-3 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24]">
+              <div className="flex items-center gap-1.5 font-semibold text-[11px]">
+                <IconInfo className="w-3.5 h-3.5 shrink-0" />
                 <span>Potential Duplicate Report</span>
               </div>
-              <p className="text-[11px] mt-1 text-amber-900">
+              <p className="text-[11px] mt-1 text-[#FAFAFA]/85">
                 Proximity match with ticket #
                 {selectedEntity.item.duplicateOfId || 'associated ticket'}.
               </p>
@@ -284,10 +279,10 @@ export function MapInspectorDrawer({
           )}
 
           <div>
-            <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-1">
+            <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
               Logged Timestamp (IST)
             </span>
-            <div className="p-2 rounded bg-surface font-mono text-on-surface text-[11px] border border-outline-variant/40">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] font-geist-mono text-[#FAFAFA] text-[11px] border border-[#262626] tabular-nums">
               {selectedEntity.item.createdAt
                 ? formatRegionDateTime(selectedEntity.item.createdAt)
                 : 'Unknown'}
@@ -299,43 +294,43 @@ export function MapInspectorDrawer({
       {/* ------------------ CRAFT DETAILS ------------------ */}
       {selectedEntity.type === 'craft' && (
         <div className="space-y-3.5">
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+          <div className="p-3 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FAFAFA]">
             <div className="flex items-center justify-between gap-2">
-              <div className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px]">directions_boat</span>
+              <div className="font-semibold text-xs flex items-center gap-1.5">
+                <IconFleet className="w-4 h-4 text-[#2DD4BF]" />
                 <span>{selectedEntity.item.name}</span>
               </div>
-              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 shrink-0">
+              <span className="font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#1C1C1C] text-[#FBBF24] border border-[#FBBF24]/30 shrink-0">
                 {selectedEntity.item.source || 'SIMULATED'}
               </span>
             </div>
-            <div className="text-[11px] text-amber-900 mt-0.5">
-              Simulated demonstration asset • Delhi–Yamuna Floodplain reference
+            <div className="text-[11px] text-[#A3A3A3] mt-1">
+              Delhi–Yamuna Floodplain operational reference asset
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">Passenger Cap</span>
-              <span className="font-bold text-on-surface text-base">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Passenger Cap</span>
+              <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                 {selectedEntity.item.capacity} Pax
               </span>
             </div>
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">Max Transit Speed</span>
-              <span className="font-bold text-on-surface text-base">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Max Transit Speed</span>
+              <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                 {selectedEntity.item.speedKmH} km/h
               </span>
             </div>
           </div>
 
           <div>
-            <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-1">
+            <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
               Staging Depot Location
             </span>
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/40 text-on-surface">
-              <div className="font-semibold">{selectedEntity.item.depotName}</div>
-              <div className="font-mono text-[11px] text-on-surface-variant mt-0.5">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <div className="font-medium text-[#FAFAFA]">{selectedEntity.item.depotName}</div>
+              <div className="font-geist-mono text-[11px] text-[#8A8A8A] mt-0.5 tabular-nums">
                 {selectedEntity.item.lat.toFixed(4)}° N,{' '}
                 {Math.abs(selectedEntity.item.lng).toFixed(4)}°{' '}
                 {selectedEntity.item.lng >= 0 ? 'E' : 'W'}
@@ -343,8 +338,10 @@ export function MapInspectorDrawer({
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-surface-container border border-outline-variant text-[11px] text-on-surface-variant">
-            <span className="font-bold block text-on-surface">Provenance Notice (SIMULATED):</span>
+          <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[11px] text-[#A3A3A3]">
+            <span className="font-semibold block text-[#FAFAFA]">
+              Provenance Notice (SIMULATED):
+            </span>
             <span>
               Synthetic reference fleet marker from the Delhi–Yamuna demonstration scenario. Not
               linked to live field transponders, official NDRF units, or authoritative PostgreSQL
@@ -357,40 +354,35 @@ export function MapInspectorDrawer({
       {/* ------------------ SHELTER DETAILS ------------------ */}
       {selectedEntity.type === 'shelter' && (
         <div className="space-y-3.5">
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+          <div className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA]">
             <div className="flex items-center justify-between gap-2">
-              <div className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px]">night_shelter</span>
-                <span>{selectedEntity.item.name}</span>
-              </div>
-              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 shrink-0">
+              <div className="font-semibold text-xs">{selectedEntity.item.name}</div>
+              <span className="font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30 shrink-0">
                 {selectedEntity.item.source || 'SIMULATED'}
               </span>
             </div>
-            <div className="text-[11px] text-amber-900 mt-0.5">{selectedEntity.item.status}</div>
+            <div className="text-[11px] text-[#4ADE80] font-geist-mono mt-1">
+              {selectedEntity.item.status}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">
-                Simulated Capacity Headroom
-              </span>
-              <span className="font-bold text-on-surface text-base">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Capacity Headroom</span>
+              <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                 {selectedEntity.item.availableBeds} Beds
               </span>
             </div>
-            <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/60">
-              <span className="text-[10px] text-on-surface-variant block">
-                Simulated Total Capacity
-              </span>
-              <span className="font-bold text-on-surface text-base">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626]">
+              <span className="text-[10px] text-[#8A8A8A] block">Total Capacity</span>
+              <span className="font-geist-mono font-semibold text-[#FAFAFA] text-sm tabular-nums">
                 {selectedEntity.item.capacity} Beds
               </span>
             </div>
           </div>
 
-          <div className="p-2.5 rounded-lg bg-surface-container border border-outline-variant text-[11px] text-on-surface-variant">
-            <span className="font-bold block text-on-surface">
+          <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[11px] text-[#A3A3A3]">
+            <span className="font-semibold block text-[#FAFAFA]">
               Unverified Reference Shelter (SIMULATED):
             </span>
             <span>
@@ -400,10 +392,10 @@ export function MapInspectorDrawer({
           </div>
 
           <div>
-            <span className="text-[10px] uppercase font-mono text-on-surface-variant font-bold block mb-1">
+            <span className="text-[10px] uppercase font-geist-mono text-[#8A8A8A] block mb-1">
               Shelter Coordinates
             </span>
-            <div className="p-2 rounded bg-surface font-mono text-on-surface text-[11px] border border-outline-variant/40">
+            <div className="p-2.5 rounded-lg bg-[#1C1C1C] font-geist-mono text-[#FAFAFA] text-[11px] border border-[#262626] tabular-nums">
               {selectedEntity.item.lat.toFixed(6)}° N,{' '}
               {Math.abs(selectedEntity.item.lng).toFixed(6)}°{' '}
               {selectedEntity.item.lng >= 0 ? 'E' : 'W'}
@@ -414,25 +406,21 @@ export function MapInspectorDrawer({
 
       {/* Incident Assignment Navigation Action */}
       {selectedEntity.type === 'incident' && (
-        <div className="pt-3 border-t border-outline-variant space-y-2">
+        <div className="pt-3 border-t border-[#262626] space-y-2">
           {onPlanAssignment ? (
             <button
               type="button"
               onClick={onPlanAssignment}
               disabled={isPlanningAssignment}
-              className="w-full py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-teal-900 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#E5E5E5] disabled:opacity-50 text-[#0A0A0A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              <span
-                className={`material-symbols-outlined text-[16px] ${
-                  isPlanningAssignment ? 'animate-spin' : ''
-                }`}
-              >
-                {isPlanningAssignment
-                  ? 'progress_activity'
-                  : isRouteAssigned
-                    ? 'autorenew'
-                    : 'assignment'}
-              </span>
+              {isPlanningAssignment ? (
+                <IconRefresh className="w-3.5 h-3.5 animate-spin" />
+              ) : isRouteAssigned ? (
+                <IconRefresh className="w-3.5 h-3.5" />
+              ) : (
+                <IconAssignments className="w-3.5 h-3.5" />
+              )}
               <span>
                 {isPlanningAssignment
                   ? 'Generating Mission Plan...'
@@ -444,14 +432,14 @@ export function MapInspectorDrawer({
           ) : (
             <Link
               href="/operator/assignments"
-              className="w-full py-2.5 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
             >
-              <span className="material-symbols-outlined text-[16px]">assignment</span>
+              <IconAssignments className="w-3.5 h-3.5" />
               <span>Plan Assignment</span>
             </Link>
           )}
 
-          <p className="text-[11px] text-on-surface-variant leading-relaxed">
+          <p className="text-[11px] text-[#8A8A8A] leading-relaxed">
             Plans are proposed on the Assignments page and must be reviewed and committed by an
             operator.
           </p>

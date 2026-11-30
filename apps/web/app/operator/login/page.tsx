@@ -3,6 +3,13 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import {
+  IconBrandMark,
+  IconUser,
+  IconLock,
+  IconAudit,
+  IconInfo,
+} from '@/components/operator/OperatorIcons';
 
 function OperatorLoginForm() {
   const router = useRouter();
@@ -47,37 +54,37 @@ function OperatorLoginForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1c2f] text-on-surface font-inter flex flex-col items-center justify-center p-4">
+    <div className="dark min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {/* Command Insignia & Brand Header */}
+        {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-primary-container text-on-primary flex items-center justify-center shadow-lg mb-3">
-            <span className="material-symbols-outlined text-[32px]">tsunami</span>
+          <div className="w-12 h-12 rounded-xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-3 shadow-lg">
+            <IconBrandMark className="w-6 h-6 text-[#2DD4BF]" />
           </div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">FloodRelay Command</h1>
-          <p className="text-xs font-mono font-semibold text-primary-fixed tracking-wider mt-1">
-            DELHI FLOOD OPERATIONS CENTRE • OPERATOR PORTAL
+          <h1 className="text-xl font-semibold text-[#FAFAFA] tracking-tight">
+            FloodRelay Command
+          </h1>
+          <p className="text-[11px] font-geist-mono text-[#8A8A8A] uppercase tracking-wider mt-1">
+            DELHI NCR FLOOD OPERATIONS · OPERATOR PORTAL
           </p>
         </div>
 
         {/* Auth Card */}
-        <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+        <div className="bg-[#141414] border border-[#262626] rounded-xl p-6 sm:p-8 shadow-2xl space-y-6">
           <div>
-            <h2 className="text-lg font-bold text-on-surface">Operator Sign In</h2>
-            <p className="text-xs text-on-surface-variant mt-1">
-              Authenticate with your emergency responder credentials to access sector dispatch and
+            <h2 className="text-base font-semibold text-[#FAFAFA]">Operator Sign In</h2>
+            <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed">
+              Authenticate with authorized responder credentials to access Delhi NCR dispatch and
               distress management.
             </p>
           </div>
 
           {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-800 text-red-200 text-xs flex items-start gap-2.5">
-              <span className="material-symbols-outlined text-red-400 text-[18px] shrink-0 mt-0.5">
-                error
-              </span>
+            <div className="p-3.5 rounded-lg bg-[#F87171]/10 border border-[#F87171]/30 text-[#F87171] text-xs flex items-start gap-2.5">
+              <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <span className="font-semibold block">Authentication Error</span>
-                <span>{errorMessage}</span>
+                <span className="text-[#FAFAFA]/90">{errorMessage}</span>
               </div>
             </div>
           )}
@@ -85,20 +92,18 @@ function OperatorLoginForm() {
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
               <label
-                className="block text-xs font-semibold text-on-surface mb-1.5"
+                className="block text-xs font-medium text-[#A3A3A3] mb-1.5"
                 htmlFor="operator-username"
               >
                 Operator Username
               </label>
               <div className="relative">
-                <span className="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant text-[20px]">
-                  badge
-                </span>
+                <IconUser className="w-4 h-4 absolute left-3 top-2.5 text-[#8A8A8A]" />
                 <input
                   autoCapitalize="none"
                   autoComplete="username"
                   autoFocus
-                  className="w-full pl-10 pr-3 py-2.5 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all font-mono"
+                  className="w-full pl-9 pr-3 py-2 bg-[#1C1C1C] border border-[#262626] rounded-lg text-xs text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/50 transition-colors font-geist-mono"
                   id="operator-username"
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. operator or commander"
@@ -111,18 +116,16 @@ function OperatorLoginForm() {
 
             <div>
               <label
-                className="block text-xs font-semibold text-on-surface mb-1.5"
+                className="block text-xs font-medium text-[#A3A3A3] mb-1.5"
                 htmlFor="operator-password"
               >
                 Passphrase
               </label>
               <div className="relative">
-                <span className="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant text-[20px]">
-                  lock
-                </span>
+                <IconLock className="w-4 h-4 absolute left-3 top-2.5 text-[#8A8A8A]" />
                 <input
                   autoComplete="current-password"
-                  className="w-full pl-10 pr-3 py-2.5 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                  className="w-full pl-9 pr-3 py-2 bg-[#1C1C1C] border border-[#262626] rounded-lg text-xs text-[#FAFAFA] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#FAFAFA]/50 transition-colors font-geist-mono"
                   id="operator-password"
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -134,39 +137,33 @@ function OperatorLoginForm() {
             </div>
 
             <button
-              className="w-full py-3 px-4 rounded-xl bg-primary hover:bg-primary-container text-on-primary font-bold text-xs uppercase tracking-wider transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A] font-semibold text-xs tracking-wide transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-2"
               disabled={isSubmitting}
               type="submit"
             >
               {isSubmitting ? (
                 <>
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span className="w-3.5 h-3.5 border-2 border-[#0A0A0A]/30 border-t-[#0A0A0A] rounded-full animate-spin" />
                   <span>Verifying Session...</span>
                 </>
               ) : (
-                <>
-                  <span className="material-symbols-outlined text-[18px]">vpn_key</span>
-                  <span>Sign In to Command Center</span>
-                </>
+                <span>Sign In to Command Center</span>
               )}
             </button>
           </form>
 
           {/* Security Notice */}
-          <div className="pt-4 border-t border-outline-variant/30 flex items-start gap-2 text-[11px] text-on-surface-variant leading-relaxed">
-            <span className="material-symbols-outlined text-outline text-[16px] shrink-0 mt-0.5">
-              verified_user
-            </span>
+          <div className="pt-4 border-t border-[#262626] flex items-start gap-2 text-[11px] text-[#8A8A8A] leading-relaxed">
+            <IconAudit className="w-4 h-4 shrink-0 mt-0.5 text-[#2DD4BF]" />
             <span>
-              Authorized Emergency Personnel Only. All session access is cryptographically verified
-              and logged for disaster provenance.
+              Authorized Emergency Personnel Only. All session access is verified and recorded in
+              the operator audit log.
             </span>
           </div>
         </div>
 
-        {/* Footer Sector Status */}
-        <div className="text-center mt-6 text-[11px] text-white/50 font-mono">
-          FloodRelay Decision Support • Delhi NCR
+        <div className="text-center mt-6 text-[11px] text-[#8A8A8A] font-geist-mono">
+          FloodRelay Decision Support · Delhi NCR
         </div>
       </div>
     </div>
@@ -177,7 +174,7 @@ export default function OperatorLoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#0d1c2f] flex items-center justify-center text-white/60 font-mono text-xs">
+        <div className="dark min-h-screen bg-[#0A0A0A] flex items-center justify-center text-[#8A8A8A] font-geist-mono text-xs">
           Loading Operator Portal...
         </div>
       }

@@ -1,25 +1,39 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import {
+  IconOverview,
+  IconRequests,
+  IconLiveMap,
+  IconAssignments,
+  IconEvents,
+  IconAudit,
+  IconBrandMark,
+  IconLogout,
+  IconMenu,
+  IconClose,
+  IconChevronRight,
+  IconInfo,
+  IconFleet,
+} from './OperatorIcons';
 
 export interface NavItem {
   label: string;
   href: string;
-  icon: string;
+  icon: 'overview' | 'requests' | 'map' | 'assignments' | 'events' | 'audit';
   exact: boolean;
 }
 
 export const OPERATOR_NAV_ITEMS: NavItem[] = [
-  { label: 'Overview', href: '/operator', icon: 'dashboard', exact: true },
-  { label: 'Fleet', href: '/operator/fleet', icon: 'directions_boat', exact: false },
-  { label: 'Requests', href: '/operator/requests', icon: 'emergency', exact: false },
+  { label: 'Overview', href: '/operator', icon: 'overview', exact: true },
+  { label: 'Requests', href: '/operator/requests', icon: 'requests', exact: false },
   { label: 'Live Map', href: '/operator/map', icon: 'map', exact: false },
-  { label: 'Assignments', href: '/operator/assignments', icon: 'assignment', exact: false },
-  { label: 'Events', href: '/operator/events', icon: 'radar', exact: false },
-  { label: 'Audit', href: '/operator/audit', icon: 'history', exact: false },
+  { label: 'Assignments', href: '/operator/assignments', icon: 'assignments', exact: false },
+  { label: 'Events', href: '/operator/events', icon: 'events', exact: false },
+  { label: 'Audit', href: '/operator/audit', icon: 'audit', exact: false },
 ];
 
 export function isItemActive(pathname: string, href: string, exact: boolean): boolean {
@@ -29,267 +43,389 @@ export function isItemActive(pathname: string, href: string, exact: boolean): bo
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function OperatorTopNav() {
-  const pathname = usePathname();
-  const { operator, logout } = useOperatorAuth();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+function renderNavIcon(icon: NavItem['icon'], className?: string) {
+  switch (icon) {
+    case 'overview':
+      return <IconOverview className={className} />;
+    case 'requests':
+      return <IconRequests className={className} />;
+    case 'map':
+      return <IconLiveMap className={className} />;
+    case 'assignments':
+      return <IconAssignments className={className} />;
+    case 'events':
+      return <IconEvents className={className} />;
+    case 'audit':
+      return <IconAudit className={className} />;
+  }
+}
 
-  // Close mobile navigation on route change
+function getHeaderMeta(pathname: string): { breadcrumb: string; title: string; route: string } {
+  if (pathname.startsWith('/operator/requests')) {
+    return { breadcrumb: 'Requests', title: 'Rescue Requests', route: '/operator/requests' };
+  }
+  if (pathname.startsWith('/operator/map')) {
+    return { breadcrumb: 'Live Map', title: 'Delhi NCR Tactical Map', route: '/operator/map' };
+  }
+  if (pathname.startsWith('/operator/assignments/')) {
+    return {
+      breadcrumb: 'Assignments',
+      title: 'Assignment Review & Human Commit',
+      route: pathname,
+    };
+  }
+  if (pathname.startsWith('/operator/assignments')) {
+    return {
+      breadcrumb: 'Assignments',
+      title: 'Resource Assignments',
+      route: '/operator/assignments',
+    };
+  }
+  if (pathname.startsWith('/operator/events')) {
+    return { breadcrumb: 'Events', title: 'Operational Events', route: '/operator/events' };
+  }
+  if (pathname.startsWith('/operator/audit')) {
+    return { breadcrumb: 'Audit', title: 'Audit Trail', route: '/operator/audit' };
+  }
+  if (pathname.startsWith('/operator/fleet')) {
+    return {
+      breadcrumb: 'Fleet Registry',
+      title: 'Rescue Fleet Registry',
+      route: '/operator/fleet',
+    };
+  }
+  return { breadcrumb: 'Overview', title: 'Operations Overview', route: '/operator' };
+}
+
+function getOperatorInitials(name?: string, username?: string): string {
+  const source = (name || username || 'OP').trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
+export function OperatorTopNav() {
+  const pathname = usePathname() || '/operator';
+  const { operator, logout } = useOperatorAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   useEffect(() => {
-    setMobileNavOpen(false);
+    setMobileMenuOpen(false);
   }, [pathname]);
 
-  // Close mobile navigation on Escape key
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      setMobileNavOpen(false);
-    }
-  }, []);
-
   useEffect(() => {
-    if (mobileNavOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      }
     };
-  }, [mobileNavOpen, handleKeyDown]);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }
+    return undefined;
+  }, [mobileMenuOpen]);
+
+  const headerMeta = getHeaderMeta(pathname);
+  const operatorInitials = getOperatorInitials(operator?.name, operator?.username);
 
   return (
     <>
-      <header
-        role="banner"
-        className="sticky top-0 z-40 w-full h-14 bg-[#0A2540] text-white border-b border-[#1E3A5F] shadow-sm select-none"
+      {/* FIXED 64PX LEFT ICON RAIL (Desktop lg+) */}
+      <aside
+        aria-label="Primary operator rail"
+        className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-16 flex-col items-center justify-between bg-[#0A0A0A] border-r border-[#262626] py-3 select-none"
       >
-        <div className="w-full h-full px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3">
-          {/* Leading: Brand & Mobile Toggle */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Mobile Hamburger Toggle */}
-            <button
-              type="button"
-              className="lg:hidden p-1.5 rounded text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-[#0066CC]"
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileNavOpen}
-              aria-controls="operator-mobile-drawer"
-            >
-              <span className="material-symbols-outlined text-[22px]">
-                {mobileNavOpen ? 'close' : 'menu'}
-              </span>
-            </button>
+        {/* Top FloodRelay Brand Mark */}
+        <div className="flex flex-col items-center gap-3 w-full">
+          <Link
+            aria-label="FloodRelay Command Overview"
+            className="group relative w-10 h-10 rounded-lg bg-[#141414] border border-[#262626] hover:border-[#333333] hover:bg-[#1C1C1C] flex items-center justify-center text-[#FAFAFA] transition-colors focus:outline-none focus:ring-1 focus:ring-[#FAFAFA]/40"
+            href="/operator"
+            title="FloodRelay Command"
+          >
+            <IconBrandMark className="w-[18px] h-[18px] text-[#2DD4BF]" />
+            <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 z-50 px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] text-[#FAFAFA] text-xs font-medium whitespace-nowrap shadow-lg">
+              FloodRelay Command
+            </span>
+          </Link>
 
-            {/* Brand Logo & Title */}
-            <Link
-              href="/operator"
-              className="flex items-center gap-2.5 group focus:outline-hidden focus:ring-2 focus:ring-[#0066CC] rounded"
-            >
-              <div className="w-8 h-8 rounded-lg bg-[#0066CC] flex items-center justify-center text-white shadow-xs group-hover:bg-[#0055b3] transition-colors">
-                <span className="material-symbols-outlined text-[20px]" data-icon="tsunami">
-                  tsunami
-                </span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-sm font-bold text-white tracking-tight leading-none">
-                  FloodRelay Command
-                </span>
-                <span className="text-[10px] font-mono font-medium text-slate-300 tracking-wider mt-0.5">
-                  OPERATOR PORTAL
-                </span>
-              </div>
-            </Link>
-          </div>
+          <div className="w-6 h-px bg-[#262626]" />
 
-          {/* Center: Desktop Horizontal Navigation */}
+          {/* Exact 6 Core Routes */}
           <nav
-            aria-label="Operator Navigation"
-            className="hidden lg:flex items-center gap-1 flex-1 justify-center max-w-3xl"
+            aria-label="Operator Portal navigation"
+            className="flex flex-col items-center gap-1.5 w-full px-2"
           >
             {OPERATOR_NAV_ITEMS.map((item) => {
               const active = isItemActive(pathname, item.href, item.exact);
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors focus:outline-hidden focus:ring-2 focus:ring-[#0066CC] ${
-                    active
-                      ? 'bg-[#0066CC] text-white shadow-xs'
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
-                  }`}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={item.label}
+                  className={`group relative w-10 h-10 rounded-lg flex items-center justify-center transition-colors focus:outline-none focus:ring-1 focus:ring-[#FAFAFA]/40 ${
+                    active
+                      ? 'bg-[#232323] text-[#FAFAFA] border border-[#333333]'
+                      : 'text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C] border border-transparent'
+                  }`}
+                  href={item.href}
+                  title={item.label}
                 >
-                  <span
-                    className="material-symbols-outlined text-[17px]"
-                    style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                  >
-                    {item.icon}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-2 top-2 bottom-2 w-[2px] rounded-r bg-[#FAFAFA]"
+                    />
+                  )}
+                  {renderNavIcon(item.icon, 'w-[18px] h-[18px]')}
+                  <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 z-50 px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] text-[#FAFAFA] text-xs font-medium whitespace-nowrap shadow-lg">
+                    {item.label}
                   </span>
-                  <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
+        </div>
 
-          {/* Trailing: Info, Operator Identity & Sign Out */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {/* Operational Limitations Link */}
-            <Link
-              href="/limitations"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden xl:inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white px-2 py-1 rounded hover:bg-white/10 transition-colors"
-              title="Operational Limitations & Decision-Support Scope"
+        {/* Bottom Operator Identity & Sign Out */}
+        <div className="flex flex-col items-center gap-2 w-full px-2">
+          <div className="w-6 h-px bg-[#262626] mb-1" />
+
+          {operator && (
+            <div
+              aria-label={`${operator.name || operator.username} (${operator.role})`}
+              className="group relative w-9 h-9 rounded-full bg-[#1C1C1C] border border-[#333333] flex items-center justify-center text-[11px] font-geist-mono font-semibold text-[#FAFAFA]"
+              title={`${operator.name || operator.username} (${operator.role})`}
             >
-              <span className="material-symbols-outlined text-[15px]">info</span>
-              <span>Limitations</span>
+              <span>{operatorInitials}</span>
+              <span className="w-2 h-2 rounded-full bg-[#4ADE80] ring-2 ring-[#0A0A0A] absolute -bottom-0.5 -right-0.5" />
+              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-12 z-50 px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] text-[#FAFAFA] text-xs whitespace-nowrap shadow-lg">
+                {operator.name || operator.username} · {operator.role}
+              </span>
+            </div>
+          )}
+
+          <button
+            aria-label="Sign Out"
+            className="group relative w-10 h-9 rounded-lg flex items-center justify-center text-[#8A8A8A] hover:text-[#F87171] hover:bg-[#1C1C1C] transition-colors focus:outline-none focus:ring-1 focus:ring-[#FAFAFA]/40"
+            onClick={() => logout()}
+            title="Sign Out"
+            type="button"
+          >
+            <IconLogout className="w-4 h-4" />
+            <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-14 z-50 px-2.5 py-1 rounded-md bg-[#1C1C1C] border border-[#333333] text-[#FAFAFA] text-xs font-medium whitespace-nowrap shadow-lg">
+              Sign Out
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* COMPACT 64PX TOP BAR */}
+      <header className="sticky top-0 z-30 w-full h-16 lg:pl-16 bg-[#0A0A0A]/95 backdrop-blur-sm border-b border-[#262626] text-[#FAFAFA]">
+        <div className="h-full px-4 lg:px-6 flex items-center justify-between gap-3">
+          {/* Leading: Mobile Drawer Trigger, Breadcrumb, Page Title & Operational Scope */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              aria-controls="operator-mobile-drawer"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 rounded-md bg-[#141414] border border-[#262626] text-[#FAFAFA] hover:bg-[#1C1C1C] transition-colors shrink-0"
+              onClick={() => setMobileMenuOpen(true)}
+              type="button"
+            >
+              <IconMenu className="w-4 h-4" />
+            </button>
+
+            <Link
+              className="lg:hidden flex items-center justify-center w-8 h-8 rounded-md bg-[#141414] border border-[#262626] shrink-0"
+              href="/operator"
+            >
+              <IconBrandMark className="w-4 h-4 text-[#2DD4BF]" />
             </Link>
 
-            {/* Operator Badge */}
+            <div className="min-w-0 flex flex-col">
+              <div className="flex items-center gap-1.5 text-[11px] font-geist-mono text-[#8A8A8A]">
+                <Link className="hover:text-[#FAFAFA] transition-colors truncate" href="/operator">
+                  FloodRelay Command
+                </Link>
+                <IconChevronRight className="w-3 h-3 text-[#525252] shrink-0" />
+                <span className="text-[#A3A3A3] truncate">{headerMeta.breadcrumb}</span>
+                <span className="hidden xl:inline text-[#525252]">·</span>
+                <span className="hidden xl:inline uppercase tracking-wider text-[#8A8A8A]">
+                  OPERATOR PORTAL
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h1 className="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] tracking-tight truncate">
+                  {headerMeta.title}
+                </h1>
+                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded bg-[#141414] border border-[#262626] text-[10px] font-geist-mono text-[#A3A3A3] uppercase tracking-wider shrink-0">
+                  Delhi NCR
+                </span>
+                <span className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#141414] border border-[#262626] text-[10px] font-geist-mono text-[#2DD4BF] shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#2DD4BF]" />
+                  <span>Human-Supervised</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Trailing: Reference Link, Operator Identity & Sign Out */}
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md bg-[#141414] border border-[#262626] hover:border-[#333333] hover:bg-[#1C1C1C] text-[11px] font-medium text-[#A3A3A3] hover:text-[#FAFAFA] transition-colors"
+              href="/limitations"
+              title="View system boundaries and safety guarantees"
+            >
+              <IconInfo className="w-3.5 h-3.5 text-[#8A8A8A]" />
+              <span className="hidden md:inline">Limitations</span>
+            </Link>
+
             {operator && (
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-white/10 text-white rounded-md border border-white/10 text-xs font-medium">
-                <span className="material-symbols-outlined text-slate-300 text-[16px]">
-                  account_circle
+              <div className="hidden md:flex items-center gap-2 h-8 px-2.5 rounded-md bg-[#141414] border border-[#262626] text-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80]" />
+                <span className="font-medium text-[#FAFAFA] max-w-[140px] truncate">
+                  {operator.name || operator.username}
                 </span>
-                <span className="font-semibold text-xs truncate max-w-[120px]">
-                  {operator.name || 'Operator'}
-                </span>
-                <span className="text-[10px] font-mono text-slate-300 font-normal">
-                  {`(${operator.role || 'OPERATOR'})`}
+                <span className="text-[10px] font-geist-mono text-[#8A8A8A]">
+                  ({operator.role})
                 </span>
               </div>
             )}
 
-            {/* Sign Out Button */}
             <button
-              type="button"
+              className="h-8 px-2.5 rounded-md bg-[#1C1C1C] border border-[#262626] hover:bg-[#232323] hover:border-[#333333] text-xs font-medium text-[#FAFAFA] transition-colors inline-flex items-center gap-1.5"
               onClick={() => logout()}
               title="Sign out of operator session"
-              className="h-8 px-2.5 rounded-md border border-white/20 bg-white/5 text-slate-200 text-xs font-semibold hover:bg-white/15 hover:text-white transition-colors flex items-center gap-1 focus:outline-hidden focus:ring-2 focus:ring-[#0066CC]"
+              type="button"
             >
-              <span className="material-symbols-outlined text-sm">logout</span>
+              <IconLogout className="w-3.5 h-3.5 text-[#A3A3A3]" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Accessible Mobile Navigation Drawer */}
-      {mobileNavOpen && (
+      {/* MOBILE NAVIGATION SLIDE-OVER DRAWER */}
+      {mobileMenuOpen && (
         <div
+          aria-modal="true"
+          className="fixed inset-0 z-50 lg:hidden flex"
           id="operator-mobile-drawer"
           role="dialog"
-          aria-modal="true"
-          aria-label="Mobile Navigation Menu"
-          className="fixed inset-0 z-50 lg:hidden flex"
         >
-          {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileNavOpen(false)}
-            aria-hidden="true"
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
           />
 
-          {/* Drawer Panel */}
-          <div className="relative w-72 max-w-[85vw] h-full bg-[#0A2540] text-white border-r border-[#1E3A5F] p-4 flex flex-col justify-between z-10 font-inter shadow-2xl select-none">
-            <div className="flex flex-col gap-4">
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-[#1E3A5F]">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#0066CC] flex items-center justify-center text-white">
-                    <span className="material-symbols-outlined text-[20px]">tsunami</span>
-                  </div>
-                  <div>
-                    <span className="text-sm font-bold text-white leading-tight block">
-                      FloodRelay Command
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-300 block">
-                      OPERATOR PORTAL
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="p-1 rounded text-slate-300 hover:text-white hover:bg-white/10"
-                  onClick={() => setMobileNavOpen(false)}
-                  aria-label="Close navigation menu"
+          <div className="relative w-72 max-w-[85vw] bg-[#0A0A0A] border-r border-[#262626] text-[#FAFAFA] h-full flex flex-col justify-between shadow-2xl z-10">
+            <div>
+              <div className="h-16 px-4 border-b border-[#262626] flex items-center justify-between">
+                <Link
+                  className="flex items-center gap-2.5"
+                  href="/operator"
+                  onClick={() => setMobileMenuOpen(false)}
                 >
-                  <span className="material-symbols-outlined text-lg">close</span>
+                  <div className="w-8 h-8 rounded-md bg-[#141414] border border-[#262626] flex items-center justify-center">
+                    <IconBrandMark className="w-4 h-4 text-[#2DD4BF]" />
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-sm font-semibold leading-tight text-[#FAFAFA]">
+                      FloodRelay
+                    </span>
+                    <span className="text-[10px] font-geist-mono text-[#8A8A8A] uppercase tracking-wider">
+                      Delhi NCR Console
+                    </span>
+                  </div>
+                </Link>
+                <button
+                  aria-label="Close navigation menu"
+                  className="p-1.5 rounded-md text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#1C1C1C]"
+                  onClick={() => setMobileMenuOpen(false)}
+                  type="button"
+                >
+                  <IconClose className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Navigation Links */}
-              <nav aria-label="Mobile Operator Navigation" className="flex flex-col gap-1">
+              <nav aria-label="Mobile operator navigation" className="p-3 space-y-1">
                 {OPERATOR_NAV_ITEMS.map((item) => {
                   const active = isItemActive(pathname, item.href, item.exact);
                   return (
                     <Link
                       key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileNavOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-[#0066CC] text-white shadow-xs'
-                          : 'text-slate-300 hover:text-white hover:bg-white/10'
-                      }`}
                       aria-current={active ? 'page' : undefined}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                        active
+                          ? 'bg-[#232323] text-[#FAFAFA] border border-[#333333]'
+                          : 'text-[#A3A3A3] hover:text-[#FAFAFA] hover:bg-[#141414]'
+                      }`}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
                     >
-                      <span
-                        className="material-symbols-outlined text-[18px]"
-                        style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                      >
-                        {item.icon}
-                      </span>
+                      {renderNavIcon(item.icon, 'w-4 h-4')}
                       <span>{item.label}</span>
                     </Link>
                   );
                 })}
+
+                <div className="my-3 border-t border-[#262626]" />
+
+                <Link
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    isItemActive(pathname, '/operator/fleet', false)
+                      ? 'bg-[#232323] text-[#FAFAFA] border border-[#333333]'
+                      : 'text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#141414]'
+                  }`}
+                  href="/operator/fleet"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <IconFleet className="w-4 h-4" />
+                  <span>Fleet Registry</span>
+                </Link>
+
+                <Link
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#8A8A8A] hover:text-[#FAFAFA] hover:bg-[#141414] transition-colors"
+                  href="/limitations"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <IconInfo className="w-4 h-4" />
+                  <span>System Limitations</span>
+                </Link>
               </nav>
             </div>
 
-            {/* Drawer Footer */}
-            <div className="pt-3 border-t border-[#1E3A5F] flex flex-col gap-2">
-              <Link
-                href="/limitations"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMobileNavOpen(false)}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-              >
-                <span className="material-symbols-outlined text-[16px]">info</span>
-                <span>Operational Limitations</span>
-              </Link>
-
+            <div className="p-4 border-t border-[#262626] space-y-3 bg-[#141414]/60">
               {operator && (
-                <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-white/5 border border-white/10">
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <span className="material-symbols-outlined text-slate-300 text-[22px]">
-                      account_circle
-                    </span>
-                    <div className="flex flex-col truncate">
-                      <span className="text-xs font-semibold text-white truncate">
-                        {operator.name || 'Operator'}
-                      </span>
-                      <span className="text-[10px] text-slate-300 font-mono truncate">
-                        {operator.role || 'OPERATOR'} • {operator.username || 'operator'}
-                      </span>
+                <div className="flex items-center justify-between text-xs">
+                  <div>
+                    <div className="font-semibold text-[#FAFAFA]">
+                      {operator.name || operator.username}
+                    </div>
+                    <div className="font-geist-mono text-[10px] text-[#8A8A8A] uppercase">
+                      Role: {operator.role}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileNavOpen(false);
-                      logout();
-                    }}
-                    title="Log Out of Command Center"
-                    className="p-1 rounded text-slate-300 hover:text-white hover:bg-white/15 transition-colors"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">logout</span>
-                  </button>
+                  <span className="px-2 py-0.5 rounded bg-[#2DD4BF]/10 border border-[#2DD4BF]/30 text-[#2DD4BF] text-[10px] font-geist-mono">
+                    ACTIVE
+                  </span>
                 </div>
               )}
+              <button
+                className="w-full py-2 px-3 rounded-lg bg-[#1C1C1C] border border-[#333333] hover:bg-[#232323] text-xs font-semibold text-[#FAFAFA] flex items-center justify-center gap-2 transition-colors"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  logout();
+                }}
+                type="button"
+              >
+                <IconLogout className="w-4 h-4 text-[#A3A3A3]" />
+                <span>Sign Out</span>
+              </button>
             </div>
           </div>
         </div>

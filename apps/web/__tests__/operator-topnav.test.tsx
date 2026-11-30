@@ -59,7 +59,7 @@ describe('Phase 1 & 2: Operator Top Navigation & Full-Width Workspace Layout', (
   });
 
   describe('1. Route Configuration & Item Invariants', () => {
-    it('defines exactly the 7 required operational command routes', () => {
+    it('defines exactly the 6 required primary left-rail routes (excluding /operator/fleet)', () => {
       const routes = OPERATOR_NAV_ITEMS.map((item) => ({
         label: item.label,
         href: item.href,
@@ -67,13 +67,13 @@ describe('Phase 1 & 2: Operator Top Navigation & Full-Width Workspace Layout', (
 
       expect(routes).toEqual([
         { label: 'Overview', href: '/operator' },
-        { label: 'Fleet', href: '/operator/fleet' },
         { label: 'Requests', href: '/operator/requests' },
         { label: 'Live Map', href: '/operator/map' },
         { label: 'Assignments', href: '/operator/assignments' },
         { label: 'Events', href: '/operator/events' },
         { label: 'Audit', href: '/operator/audit' },
       ]);
+      expect(routes.some((r) => r.href === '/operator/fleet')).toBe(false);
     });
   });
 
@@ -148,8 +148,12 @@ describe('Phase 1 & 2: Operator Top Navigation & Full-Width Workspace Layout', (
       expect(html).toContain('(ADMIN)');
       expect(html).toContain('Sign Out');
 
-      // Does not contain obsolete fabricated online beacon
+      // Does not contain obsolete fabricated online beacon or Material Symbols ligature spans
       expect(html).not.toContain('ONLINE - SECTOR 4');
+      expect(html).not.toContain('material-symbols-outlined');
+      expect(html).toContain('Delhi NCR');
+      expect(html).toContain('Human-Supervised');
+      expect(html).toContain('w-16');
     });
 
     it('sets aria-current="page" on the active navigation item', () => {

@@ -13,27 +13,24 @@ export function SimulatedNotice({
   variant = 'pill',
   className = '',
 }: SimulatedNoticeProps) {
-  const text = message || label || 'SIMULATED DATA — DEVELOPMENT MODE';
+  const text = message || label || 'SIMULATED DATA';
 
   if (variant === 'banner') {
     return (
       <div
-        className={`bg-amber-500/10 border-b border-amber-500/30 text-amber-900 px-4 py-1.5 text-center text-xs font-semibold flex items-center justify-center gap-2 ${className}`}
+        className={`bg-[#FBBF24]/10 border-b border-[#FBBF24]/25 text-[#FBBF24] px-4 py-1.5 text-center text-xs font-geist-mono flex items-center justify-center gap-2 ${className}`}
       >
-        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-        <span>{text}</span>
-        <span className="text-amber-700 font-normal">
-          | Live backend integration scheduled for Milestone 2+
-        </span>
+        <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24]" />
+        <span className="font-semibold">{text}</span>
       </div>
     );
   }
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono font-semibold uppercase tracking-wider bg-slate-800 text-slate-100 border border-slate-700 ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-geist-mono font-semibold uppercase tracking-wider bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30 ${className}`}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+      <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24]" />
       <span>{text}</span>
     </span>
   );
