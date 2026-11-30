@@ -1410,7 +1410,7 @@ function OperatorMapContent() {
               error={p2pError}
               routeMode={routeMode}
               onSwitchRouteMode={handleSwitchP2pRouteMode}
-              isLight={isLight}
+              isLight={false}
             />
           </div>
 
