@@ -9,6 +9,7 @@ import {
   resolvePointToPointRoute,
 } from '../components/operator/map/pointToPointRouting';
 import { PointToPointRoutePlanner } from '../components/operator/map/PointToPointRoutePlanner';
+import { GET as osrmRouteHandler } from '../app/api/route/osrm/route';
 
 // Captured Leaflet primitives for inspection
 const capturedMarkers: Array<{
@@ -595,5 +596,88 @@ describe('FloodRelay — Google Maps Style Point-to-Point Route Planner', () => 
 
     // Plan Assignment route is rendered!
     expect(capturedPolylines.length).toBeGreaterThan(0);
+  });
+
+  // Requirement 13: OSRM route handler verifies configured endpoint and does not depend on localhost in production
+  it('13. OSRM route proxy rejects unconfigured localhost in production (503)', async () => {
+    const originalEnv = process.env.NODE_ENV;
+    const originalOsrm = process.env.OSRM_BASE_URL;
+
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.OSRM_BASE_URL;
+
+      const req = new Request(
+        'http://localhost:3000/api/route/osrm?fromLat=28.65&fromLng=77.21&toLat=28.67&toLng=77.23',
+      );
+      const res = await osrmRouteHandler(req);
+      expect(res.status).toBe(503);
+      const json = await res.json();
+      expect(json.error).toContain('not configured in production');
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
+      if (originalOsrm !== undefined) {
+        process.env.OSRM_BASE_URL = originalOsrm;
+      } else {
+        delete process.env.OSRM_BASE_URL;
+      }
+    }
+  });
+
+  // Requirement 14: OSRM route handler uses configured OSRM_BASE_URL
+  it('14. OSRM route proxy queries configured OSRM_BASE_URL and returns road coordinates', async () => {
+    const originalOsrm = process.env.OSRM_BASE_URL;
+    const originalFetch = global.fetch;
+
+    try {
+      process.env.OSRM_BASE_URL = 'https://osrm.custom-domain.org';
+
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          code: 'Ok',
+          routes: [
+            {
+              distance: 5200,
+              duration: 480,
+              geometry: {
+                coordinates: [
+                  [77.21, 28.65],
+                  [77.22, 28.66],
+                  [77.23, 28.67],
+                ],
+              },
+            },
+          ],
+        }),
+      });
+      global.fetch = mockFetch as unknown as typeof fetch;
+
+      const req = new Request(
+        'http://localhost:3000/api/route/osrm?fromLat=28.65&fromLng=77.21&toLat=28.67&toLng=77.23',
+      );
+      const res = await osrmRouteHandler(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.success).toBe(true);
+      expect(json.distanceKm).toBe(5.2);
+      expect(json.durationMinutes).toBe(8.0);
+      expect(json.coordinates).toEqual([
+        [28.65, 77.21],
+        [28.66, 77.22],
+        [28.67, 77.23],
+      ]);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('https://osrm.custom-domain.org/route/v1/driving/'),
+        expect.any(Object),
+      );
+    } finally {
+      global.fetch = originalFetch;
+      if (originalOsrm !== undefined) {
+        process.env.OSRM_BASE_URL = originalOsrm;
+      } else {
+        delete process.env.OSRM_BASE_URL;
+      }
+    }
   });
 });

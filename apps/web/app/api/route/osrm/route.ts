@@ -14,12 +14,26 @@ export async function GET(request: Request): Promise<NextResponse> {
     );
   }
 
-  const osrmBaseUrl = (process.env.OSRM_BASE_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
-  const url = `${osrmBaseUrl}/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&steps=false`;
+  const rawBaseUrl = process.env.OSRM_BASE_URL?.trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // In production, do not depend on an unconfigured or fallback localhost address
+  if (isProduction && !rawBaseUrl) {
+    return NextResponse.json(
+      { error: 'OSRM routing service is not configured in production environment.' },
+      { status: 503 },
+    );
+  }
+
+  const osrmBaseUrl = (rawBaseUrl || 'http://127.0.0.1:5000').replace(/\/$/, '');
+  const profile = process.env.OSRM_PROFILE?.trim() || 'driving';
+  const timeoutMs = Number(process.env.OSRM_TIMEOUT_MS) || 4000;
+
+  const url = `${osrmBaseUrl}/route/v1/${profile}/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&steps=false`;
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timeout);
 
