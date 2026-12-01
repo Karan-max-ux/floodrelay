@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import { useOperatorTheme } from '@/lib/theme/OperatorThemeContext';
 import {
   IconOverview,
   IconRequests,
@@ -18,6 +19,8 @@ import {
   IconChevronRight,
   IconInfo,
   IconFleet,
+  IconSun,
+  IconMoon,
 } from './OperatorIcons';
 
 export interface NavItem {
@@ -109,6 +112,7 @@ function getOperatorInitials(name?: string, username?: string): string {
 export function OperatorTopNav() {
   const pathname = usePathname() || '/operator';
   const { operator, logout } = useOperatorAuth();
+  const { isLight, toggleTheme } = useOperatorTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -273,7 +277,7 @@ export function OperatorTopNav() {
             </div>
           </div>
 
-          {/* Trailing: Reference Link, Operator Identity & Sign Out */}
+          {/* Trailing: Reference Link, Theme Toggle, Operator Identity & Sign Out */}
           <div className="flex items-center gap-2 shrink-0">
             <Link
               className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md bg-[#141414] border border-[#262626] hover:border-[#333333] hover:bg-[#1C1C1C] text-[11px] font-medium text-[#A3A3A3] hover:text-[#FAFAFA] transition-colors"
@@ -283,6 +287,22 @@ export function OperatorTopNav() {
               <IconInfo className="w-3.5 h-3.5 text-[#8A8A8A]" />
               <span className="hidden md:inline">Limitations</span>
             </Link>
+
+            <button
+              aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+              aria-pressed={isLight}
+              className="h-8 w-8 rounded-md bg-[#141414] border border-[#262626] hover:border-[#333333] hover:bg-[#1C1C1C] text-[#FAFAFA] flex items-center justify-center transition-colors shrink-0 cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-[#FAFAFA]/40"
+              data-testid="operator-theme-toggle"
+              onClick={toggleTheme}
+              title={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+              type="button"
+            >
+              {isLight ? (
+                <IconMoon className="w-4 h-4 text-[#A3A3A3]" />
+              ) : (
+                <IconSun className="w-4 h-4 text-[#FBBF24]" />
+              )}
+            </button>
 
             {operator && (
               <div className="hidden md:flex items-center gap-2 h-8 px-2.5 rounded-md bg-[#141414] border border-[#262626] text-xs">

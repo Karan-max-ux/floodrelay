@@ -35,6 +35,7 @@ import { useFloodForecast } from '@/hooks/useFloodForecast';
 import { useMapSelection } from '@/hooks/useMapSelection';
 import { LiveStatusIndicator } from '@/components/operator/LiveStatusIndicator';
 import type { LivePollingStatus } from '@/hooks/useLivePolling';
+import { useOperatorTheme } from '@/lib/theme/OperatorThemeContext';
 import {
   IconPlus,
   IconFleet,
@@ -509,6 +510,7 @@ function OperatorMapContent() {
   const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | UrgencyLevel>('ALL');
   // Light Google-like Standard OSM is the default basemap; Dark Tactical remains selectable.
   const [tileTheme, setTileTheme] = useState<'dark' | 'standard'>('standard');
+  const { isLight: isOperatorLight } = useOperatorTheme();
   const hudCardClass =
     'bg-[#141414]/95 backdrop-blur-md border border-[#262626] text-[#FAFAFA] shadow-2xl';
 
@@ -1436,7 +1438,7 @@ function OperatorMapContent() {
               error={p2pError}
               routeMode={routeMode}
               onSwitchRouteMode={handleSwitchP2pRouteMode}
-              isLight={tileTheme === 'standard'}
+              isLight={isOperatorLight}
             />
           </div>
 

@@ -3,18 +3,22 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import { useOperatorTheme } from '@/lib/theme/OperatorThemeContext';
 import {
   IconBrandMark,
   IconUser,
   IconLock,
   IconAudit,
   IconInfo,
+  IconSun,
+  IconMoon,
 } from '@/components/operator/OperatorIcons';
 
 function OperatorLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isAuthenticated, isLoading, login } = useOperatorAuth();
+  const { isLight, toggleTheme } = useOperatorTheme();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -53,8 +57,28 @@ function OperatorLoginForm() {
     }
   };
 
+  const themeClass = isLight ? 'operator-light' : 'dark';
+  const themeLabel = isLight ? 'Switch to dark mode' : 'Switch to light mode';
+
   return (
-    <div className="dark min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-4">
+    <div
+      className={`operator-theme-root ${themeClass} relative min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-4`}
+    >
+      <button
+        aria-label={themeLabel}
+        aria-pressed={isLight}
+        className="absolute top-4 right-4 z-20 h-8 w-8 rounded-md bg-[#141414] border border-[#262626] hover:border-[#333333] hover:bg-[#1C1C1C] text-[#FAFAFA] flex items-center justify-center transition-colors cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-[#FAFAFA]/40"
+        data-testid="operator-theme-toggle"
+        onClick={toggleTheme}
+        title={themeLabel}
+        type="button"
+      >
+        {isLight ? (
+          <IconMoon className="w-4 h-4 text-[#A3A3A3]" />
+        ) : (
+          <IconSun className="w-4 h-4 text-[#FBBF24]" />
+        )}
+      </button>
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center mb-8">
@@ -174,7 +198,7 @@ export default function OperatorLoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="dark min-h-screen bg-[#0A0A0A] flex items-center justify-center text-[#8A8A8A] font-geist-mono text-xs">
+        <div className="operator-theme-root dark min-h-screen bg-[#0A0A0A] flex items-center justify-center text-[#8A8A8A] font-geist-mono text-xs">
           Loading Operator Portal...
         </div>
       }
