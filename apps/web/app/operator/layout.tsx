@@ -3,14 +3,17 @@
 import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { OperatorAuthProvider, useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
+import { OperatorThemeProvider, useOperatorTheme } from '@/lib/theme/OperatorThemeContext';
 import { OperatorTopNav } from '@/components/operator/OperatorTopNav';
 
 function OperatorLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { isAuthenticated, isLoading } = useOperatorAuth();
+  const { isLight } = useOperatorTheme();
 
   const isLoginPage = pathname === '/operator/login';
+  const themeClass = isLight ? 'operator-light' : 'dark';
 
   useEffect(() => {
     if (!isLoginPage && !isLoading && !isAuthenticated) {
@@ -26,7 +29,9 @@ function OperatorLayoutContent({ children }: { children: React.ReactNode }) {
 
   if (isLoading) {
     return (
-      <div className="dark min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-6">
+      <div
+        className={`operator-theme-root ${themeClass} min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-6`}
+      >
         <div className="w-9 h-9 border-2 border-[#262626] border-t-[#2DD4BF] rounded-full animate-spin mb-4" />
         <div className="text-xs font-geist-mono font-medium tracking-wider text-[#FAFAFA]">
           VERIFYING COMMAND SESSION...
@@ -40,7 +45,9 @@ function OperatorLayoutContent({ children }: { children: React.ReactNode }) {
 
   if (!isAuthenticated) {
     return (
-      <div className="dark min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-6">
+      <div
+        className={`operator-theme-root ${themeClass} min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist flex flex-col items-center justify-center p-6`}
+      >
         <div className="w-8 h-8 border-2 border-[#262626] border-t-[#8A8A8A] rounded-full animate-spin mb-3" />
         <div className="text-xs font-geist-mono font-medium tracking-wider text-[#FAFAFA]">
           AUTHENTICATION REQUIRED
@@ -53,7 +60,9 @@ function OperatorLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="dark min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist antialiased flex flex-col w-full overflow-x-hidden">
+    <div
+      className={`operator-theme-root ${themeClass} min-h-screen bg-[#0A0A0A] text-[#FAFAFA] font-geist antialiased flex flex-col w-full overflow-x-hidden`}
+    >
       <OperatorTopNav />
       <main className="flex-1 flex flex-col min-h-[calc(100vh-4rem)] w-full lg:pl-16">
         {children}
@@ -64,8 +73,10 @@ function OperatorLayoutContent({ children }: { children: React.ReactNode }) {
 
 export default function OperatorLayout({ children }: { children: React.ReactNode }) {
   return (
-    <OperatorAuthProvider>
-      <OperatorLayoutContent>{children}</OperatorLayoutContent>
-    </OperatorAuthProvider>
+    <OperatorThemeProvider>
+      <OperatorAuthProvider>
+        <OperatorLayoutContent>{children}</OperatorLayoutContent>
+      </OperatorAuthProvider>
+    </OperatorThemeProvider>
   );
 }
