@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "npm --prefix ../.. run build --workspace=@floodrelay/shared",
     "dev": "next dev",
+    "prebuild": "npm --prefix ../.. run build --workspace=@floodrelay/shared",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm --prefix ../.. run build --workspace=@floodrelay/shared",
     "test": "vitest run"
   },
   "dependencies": {
