@@ -12,6 +12,10 @@
     "packages/*"
   ],
   "scripts": {
+    "build:packages": "npm run build --workspace=@floodrelay/shared --workspace=@floodrelay/solver",
+    "vercel-build": "npm run build:packages",
+    "prepare": "npm run build:packages",
+    "pretest": "npm run build:packages",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && vitest run tests/load tools/demo --fileParallelism=false",
