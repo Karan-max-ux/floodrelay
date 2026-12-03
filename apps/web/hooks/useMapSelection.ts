@@ -3,19 +3,31 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { RescueRequest } from '@floodrelay/shared';
 import type { SelectedMapEntity } from '@/components/operator/map/LeafletMapCanvas';
+import type { LivePollingStatus } from './useLivePolling';
 
 export interface UseMapSelectionProps {
   requests: RescueRequest[];
   requestedId: string | null;
   autoSelectDefault?: boolean;
+  requestsStatus?: LivePollingStatus;
 }
+
+const TRANSIENT_OR_UNLOADED_STATUSES = new Set<LivePollingStatus>([
+  'INITIAL_LOADING',
+  'OFFLINE',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+]);
 
 export function useMapSelection({
   requests,
   requestedId,
   autoSelectDefault = false,
+  requestsStatus,
 }: UseMapSelectionProps) {
-  const focusedRequestIdRef = useRef<string | null>(requestedId);
+  const focusedRequestIdRef = useRef<string | null>(
+    requestedId && requests.some((r) => r.id === requestedId) ? requestedId : null,
+  );
   const hasInitializedDefaultRef = useRef(false);
 
   const [selectedEntity, setSelectedEntityState] = useState<SelectedMapEntity>(() => {
@@ -35,6 +47,26 @@ export function useMapSelection({
     setSelectedEntityState(entity);
     setSelectedResourceId(null);
   }, []);
+
+  // Reconcile selected incident against the latest authoritative requests list:
+  // clear stale selections when deleted/removed, or sync updated fields when modified.
+  useEffect(() => {
+    if (selectedEntity?.type !== 'incident') return;
+    if (requestsStatus && TRANSIENT_OR_UNLOADED_STATUSES.has(requestsStatus)) {
+      return;
+    }
+
+    const latestMatch = requests.find((r) => r.id === selectedEntity.item.id);
+    if (!latestMatch) {
+      setSelectedEntityState(null);
+      setSelectedResourceId(null);
+      return;
+    }
+
+    if (latestMatch !== selectedEntity.item) {
+      setSelectedEntityState({ type: 'incident', item: latestMatch });
+    }
+  }, [requests, requestsStatus, selectedEntity]);
 
   useEffect(() => {
     if (requests.length === 0) return;

@@ -294,18 +294,32 @@ export function MapInspectorDrawer({
       {/* ------------------ CRAFT DETAILS ------------------ */}
       {selectedEntity.type === 'craft' && (
         <div className="space-y-3.5">
-          <div className="p-3 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FAFAFA]">
+          <div
+            className={`p-3 rounded-lg border text-[#FAFAFA] ${
+              selectedEntity.item.source === 'REAL'
+                ? 'bg-[#4ADE80]/10 border-[#4ADE80]/30'
+                : 'bg-[#FBBF24]/10 border-[#FBBF24]/30'
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <div className="font-semibold text-xs flex items-center gap-1.5">
                 <IconFleet className="w-4 h-4 text-[#2DD4BF]" />
                 <span>{selectedEntity.item.name}</span>
               </div>
-              <span className="font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#1C1C1C] text-[#FBBF24] border border-[#FBBF24]/30 shrink-0">
+              <span
+                className={`font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#1C1C1C] border shrink-0 ${
+                  selectedEntity.item.source === 'REAL'
+                    ? 'text-[#4ADE80] border-[#4ADE80]/30'
+                    : 'text-[#FBBF24] border-[#FBBF24]/30'
+                }`}
+              >
                 {selectedEntity.item.source || 'SIMULATED'}
               </span>
             </div>
             <div className="text-[11px] text-[#A3A3A3] mt-1">
-              Delhi–Yamuna Floodplain operational reference asset
+              {selectedEntity.item.source === 'REAL'
+                ? `Authoritative PostgreSQL Fleet Asset • Status: ${selectedEntity.item.status}`
+                : 'Delhi–Yamuna Floodplain operational reference asset'}
             </div>
           </div>
 
@@ -339,14 +353,28 @@ export function MapInspectorDrawer({
           </div>
 
           <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[11px] text-[#A3A3A3]">
-            <span className="font-semibold block text-[#FAFAFA]">
-              Provenance Notice (SIMULATED):
-            </span>
-            <span>
-              Synthetic reference fleet marker from the Delhi–Yamuna demonstration scenario. Not
-              linked to live field transponders, official NDRF units, or authoritative PostgreSQL
-              fleet inventory.
-            </span>
+            {selectedEntity.item.source === 'REAL' ? (
+              <>
+                <span className="font-semibold block text-[#FAFAFA]">
+                  Provenance Notice (REAL):
+                </span>
+                <span>
+                  Authoritative rescue asset loaded from PostgreSQL fleet inventory (Current
+                  Status: {selectedEntity.item.status}).
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-semibold block text-[#FAFAFA]">
+                  Provenance Notice (SIMULATED):
+                </span>
+                <span>
+                  Synthetic reference fleet marker from the Delhi–Yamuna demonstration scenario. Not
+                  linked to live field transponders, official NDRF units, or authoritative
+                  PostgreSQL fleet inventory.
+                </span>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -357,7 +385,13 @@ export function MapInspectorDrawer({
           <div className="p-3 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[#FAFAFA]">
             <div className="flex items-center justify-between gap-2">
               <div className="font-semibold text-xs">{selectedEntity.item.name}</div>
-              <span className="font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#FBBF24]/10 text-[#FBBF24] border border-[#FBBF24]/30 shrink-0">
+              <span
+                className={`font-geist-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${
+                  selectedEntity.item.source === 'REAL'
+                    ? 'bg-[#4ADE80]/10 text-[#4ADE80] border-[#4ADE80]/30'
+                    : 'bg-[#FBBF24]/10 text-[#FBBF24] border-[#FBBF24]/30'
+                }`}
+              >
                 {selectedEntity.item.source || 'SIMULATED'}
               </span>
             </div>
@@ -382,13 +416,27 @@ export function MapInspectorDrawer({
           </div>
 
           <div className="p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] text-[11px] text-[#A3A3A3]">
-            <span className="font-semibold block text-[#FAFAFA]">
-              Unverified Reference Shelter (SIMULATED):
-            </span>
-            <span>
-              This marker represents a synthetic planning reference. FloodRelay does not verify live
-              shelter opening status, staffing, or real-time bed availability.
-            </span>
+            {selectedEntity.item.source === 'REAL' ? (
+              <>
+                <span className="font-semibold block text-[#FAFAFA]">
+                  Operational Relief Shelter (REAL):
+                </span>
+                <span>
+                  Authoritative shelter record from PostgreSQL ({selectedEntity.item.availableBeds}{' '}
+                  of {selectedEntity.item.capacity} beds available).
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-semibold block text-[#FAFAFA]">
+                  Unverified Reference Shelter (SIMULATED):
+                </span>
+                <span>
+                  This marker represents a synthetic planning reference. FloodRelay does not verify
+                  live shelter opening status, staffing, or real-time bed availability.
+                </span>
+              </>
+            )}
           </div>
 
           <div>

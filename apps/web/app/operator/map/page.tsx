@@ -46,12 +46,19 @@ import {
   IconChevronRight,
 } from '@/components/operator/OperatorIcons';
 import {
-  STAGED_SECTOR_FLEET,
-  STAGED_SECTOR_SHELTERS,
   STAGED_SECTOR_BLOCKED_ZONES,
   MAP_SCENARIO_NAME,
   MAP_SCENARIO_COORDINATES,
 } from '@/lib/fixtures/mapReferenceData';
+import {
+  getFleetProvenanceLabels,
+  getShelterProvenanceLabels,
+  mapLiveResourcesToAssets,
+  mapLiveSheltersToMapShelters,
+  resolveMapFleetAndShelters,
+  resolveMissingPlanRequestOutcome,
+  type MapResourceLoadState,
+} from '@/components/operator/map/mapDataState';
 
 function OperatorMapContent() {
   // Live polling for requests and assignments
@@ -85,73 +92,89 @@ function OperatorMapContent() {
   const [routeMode, setRouteMode] = useState<RouteMode>('ROAD');
   const [isPlanningAssignment, setIsPlanningAssignment] = useState(false);
 
-  // Live fleet and shelters loading from authoritative DB
+  // Live fleet and shelters loading from authoritative DB (no silent simulated replacement)
   const [liveFleet, setLiveFleet] = useState<StagedAsset[]>([]);
   const [liveShelters, setLiveShelters] = useState<StagedShelter[]>([]);
+  const [fleetLoadState, setFleetLoadState] = useState<MapResourceLoadState>('loading');
+  const [sheltersLoadState, setSheltersLoadState] = useState<MapResourceLoadState>('loading');
+  const [fleetLoadError, setFleetLoadError] = useState<string | null>(null);
+  const [sheltersLoadError, setSheltersLoadError] = useState<string | null>(null);
+  const [showDemoFallback, setShowDemoFallback] = useState<boolean>(false);
 
-  useEffect(() => {
-    let isCancelled = false;
-    apiClient
-      .listResources()
-      .then((resList) => {
-        if (isCancelled || !Array.isArray(resList)) return;
-        const mapped: StagedAsset[] = resList.map((r) => ({
-          id: r.id,
-          name: r.name || r.id,
-          type: r.type,
-          capacity: r.capacity,
-          speedKmH: r.speedKmH || (r.type === 'BOAT' ? 25 : 30),
-          lat: r.lat,
-          lng: r.lng,
-          status: 'AVAILABLE',
-          depotName: `${r.name || r.id} Depot`,
-          source: r.source || 'REAL',
-        }));
-        setLiveFleet(mapped);
-      })
-      .catch(() => {
-        // Fall back cleanly to static staged fleet
-      });
+  const loadLiveFleetAndShelters = useCallback(async (signal?: AbortSignal) => {
+    setFleetLoadState('loading');
+    setSheltersLoadState('loading');
+    setFleetLoadError(null);
+    setSheltersLoadError(null);
 
-    apiClient
-      .listShelters()
-      .then((shelterList) => {
-        if (isCancelled || !Array.isArray(shelterList)) return;
-        const mapped: StagedShelter[] = shelterList.map((s) => ({
-          id: s.id,
-          name: s.name,
-          lat: s.lat,
-          lng: s.lng,
-          capacity: s.capacity,
-          availableBeds: s.capacity - (s.currentOccupancy || 0),
-          status:
-            s.source === 'SIMULATED'
-              ? 'Simulated Reference — Unverified Capacity (Demo Only)'
-              : 'Operational',
-          source: (s.source as 'SIMULATED' | 'REAL') || 'REAL',
-        }));
-        setLiveShelters(mapped);
-      })
-      .catch(() => {
-        // Fall back cleanly to static staged shelters
-      });
-
-    return () => {
-      isCancelled = true;
-    };
+    await Promise.all([
+      apiClient
+        .listResources(undefined, signal)
+        .then((resList) => {
+          if (signal?.aborted) return;
+          setLiveFleet(Array.isArray(resList) ? mapLiveResourcesToAssets(resList) : []);
+          setFleetLoadState('loaded');
+        })
+        .catch((err: unknown) => {
+          if (signal?.aborted) return;
+          setLiveFleet([]);
+          setFleetLoadState('error');
+          setFleetLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to load authoritative rescue fleet from API.',
+          );
+        }),
+      apiClient
+        .listShelters(signal)
+        .then((shelterList) => {
+          if (signal?.aborted) return;
+          setLiveShelters(
+            Array.isArray(shelterList) ? mapLiveSheltersToMapShelters(shelterList) : [],
+          );
+          setSheltersLoadState('loaded');
+        })
+        .catch((err: unknown) => {
+          if (signal?.aborted) return;
+          setLiveShelters([]);
+          setSheltersLoadState('error');
+          setSheltersLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to load authoritative relief shelters from API.',
+          );
+        }),
+    ]);
   }, []);
 
-  const combinedFleet = useMemo(() => {
-    if (liveFleet.length > 0) {
-      return liveFleet;
-    }
-    return STAGED_SECTOR_FLEET;
-  }, [liveFleet]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadLiveFleetAndShelters(controller.signal);
+    return () => {
+      controller.abort();
+    };
+  }, [loadLiveFleetAndShelters]);
+
+  const {
+    fleet: combinedFleet,
+    shelters: baseResolvedShelters,
+    isUsingDemoFleetFallback,
+    isUsingDemoShelterFallback,
+  } = useMemo(
+    () =>
+      resolveMapFleetAndShelters({
+        liveFleet,
+        fleetLoadState,
+        liveShelters,
+        sheltersLoadState,
+        showDemoFallback,
+      }),
+    [liveFleet, fleetLoadState, liveShelters, sheltersLoadState, showDemoFallback],
+  );
 
   // Combined shelters including dropoff shelters from active assignment
   const combinedShelters = useMemo(() => {
-    const baseList = liveShelters.length > 0 ? liveShelters : STAGED_SECTOR_SHELTERS;
-    const list = [...baseList];
+    const list = [...baseResolvedShelters];
     if (selectedAssignmentDetail?.routes) {
       for (const r of selectedAssignmentDetail.routes) {
         for (const s of r.stops || []) {
@@ -166,7 +189,7 @@ function OperatorMapContent() {
               lng: s.lng,
               capacity: 100,
               availableBeds: 100,
-              status: 'OPERATIONAL',
+              status: 'Operational',
               source: 'REAL',
             });
           }
@@ -174,7 +197,16 @@ function OperatorMapContent() {
       }
     }
     return list;
-  }, [liveShelters, selectedAssignmentDetail]);
+  }, [baseResolvedShelters, selectedAssignmentDetail]);
+
+  const fleetProvenanceLabels = useMemo(
+    () => getFleetProvenanceLabels(combinedFleet),
+    [combinedFleet],
+  );
+  const shelterProvenanceLabels = useMemo(
+    () => getShelterProvenanceLabels(combinedShelters),
+    [combinedShelters],
+  );
 
   // Resource type map for non-road vs road vehicle distinction
   const resourceTypeMap = useMemo(() => {
@@ -217,7 +249,7 @@ function OperatorMapContent() {
   const searchParams = useSearchParams();
   const requestedId = searchParams.get('requestId');
   const { selectedEntity, setSelectedEntity, selectedResourceId, setSelectedResourceId } =
-    useMapSelection({ requests, requestedId });
+    useMapSelection({ requests, requestedId, requestsStatus });
 
   // Planning error status and planned route state for the selected request
   const [planningError, setPlanningError] = useState<{
@@ -225,6 +257,7 @@ function OperatorMapContent() {
     reason: string;
     message?: string;
   } | null>(null);
+  const [staleSelectionNotice, setStaleSelectionNotice] = useState<string | null>(null);
   const [hasPlannedRoute, setHasPlannedRoute] = useState<boolean>(false);
 
   // Point-to-Point Route Planner state
@@ -370,6 +403,7 @@ function OperatorMapContent() {
     const currentReqId = selectedEntity.item.id;
     setIsPlanningAssignment(true);
     setPlanningError(null);
+    setStaleSelectionNotice(null);
 
     try {
       const proposed = await apiClient.proposeAssignment({
@@ -401,13 +435,37 @@ function OperatorMapContent() {
           setSelectedResourceId(null);
           setHasPlannedRoute(false);
           const unservedItem = proposed.unserved?.find((u) => u.requestId === currentReqId);
-          setPlanningError({
-            requestId: currentReqId,
-            reason: unservedItem?.reason || 'NO_RESOURCE_AVAILABLE',
-            message:
-              unservedItem?.details ||
-              'No suitable rescue resource could be assigned under current operational constraints.',
-          });
+          if (unservedItem) {
+            setPlanningError({
+              requestId: currentReqId,
+              reason: unservedItem.reason,
+              message: unservedItem.details,
+            });
+          } else {
+            // Request was neither served nor listed in unserved: refresh requests and inspect why
+            let freshRequests = requests;
+            try {
+              const [fetched] = await Promise.all([apiClient.listRequests(), refreshRequests()]);
+              if (Array.isArray(fetched)) {
+                freshRequests = fetched;
+              }
+            } catch {
+              await refreshRequests();
+            }
+
+            const outcome = resolveMissingPlanRequestOutcome(currentReqId, freshRequests);
+            if (outcome.shouldClearSelection) {
+              setSelectedEntity(null);
+              setPlanningError(null);
+              setStaleSelectionNotice(outcome.message);
+            } else {
+              setPlanningError({
+                requestId: currentReqId,
+                reason: outcome.reason,
+                message: outcome.message,
+              });
+            }
+          }
         }
       }
     } catch (err: unknown) {
@@ -422,7 +480,14 @@ function OperatorMapContent() {
     } finally {
       setIsPlanningAssignment(false);
     }
-  }, [selectedEntity, refreshAssignments, setSelectedResourceId]);
+  }, [
+    selectedEntity,
+    requests,
+    refreshAssignments,
+    refreshRequests,
+    setSelectedEntity,
+    setSelectedResourceId,
+  ]);
 
   // Aggregate live status
   const liveStatus: LivePollingStatus =
@@ -444,8 +509,12 @@ function OperatorMapContent() {
   const isRefreshing = requestsRefreshing || assignmentsRefreshing;
 
   const refreshAll = useCallback(async () => {
-    await Promise.all([refreshRequests(), refreshAssignments()]);
-  }, [refreshRequests, refreshAssignments]);
+    await Promise.all([
+      refreshRequests(),
+      refreshAssignments(),
+      loadLiveFleetAndShelters(),
+    ]);
+  }, [refreshRequests, refreshAssignments, loadLiveFleetAndShelters]);
 
   // Layers and filters
   const [layers, setLayers] = useState<MapLayers>({
@@ -720,8 +789,18 @@ function OperatorMapContent() {
       {/* Top Banner Notice: Sector Status & Live Timestamp */}
       <div className="px-4 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs z-30 shrink-0 bg-[#141414] border-b border-[#262626] text-[#FAFAFA]">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse" />
-          <span className="font-semibold text-[#FAFAFA]">{MAP_SCENARIO_NAME}</span>
+          <span
+            className={`w-2 h-2 rounded-full animate-pulse ${
+              isUsingDemoFleetFallback || isUsingDemoShelterFallback
+                ? 'bg-[#FBBF24]'
+                : 'bg-[#4ADE80]'
+            }`}
+          />
+          <span className="font-semibold text-[#FAFAFA]">
+            {isUsingDemoFleetFallback || isUsingDemoShelterFallback
+              ? MAP_SCENARIO_NAME
+              : 'Delhi NCR Flood Operations — Live PostGIS View'}
+          </span>
           <span className="text-[#525252] hidden sm:inline">·</span>
           <span className="font-geist-mono text-[11px] hidden md:inline text-[#8A8A8A]">
             {MAP_SCENARIO_COORDINATES}
@@ -729,9 +808,24 @@ function OperatorMapContent() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium flex items-center gap-1.5 border bg-[#1C1C1C] text-[#2DD4BF] border-[#262626]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#2DD4BF]" />
-            LIVE INCIDENTS · REFERENCE FLEET &amp; HAZARDS
+          <span
+            data-testid="map-provenance-banner-badge"
+            className={`px-2 py-0.5 rounded text-[10px] font-geist-mono font-medium flex items-center gap-1.5 border bg-[#1C1C1C] border-[#262626] ${
+              isUsingDemoFleetFallback || isUsingDemoShelterFallback
+                ? 'text-[#FBBF24]'
+                : 'text-[#2DD4BF]'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isUsingDemoFleetFallback || isUsingDemoShelterFallback
+                  ? 'bg-[#FBBF24]'
+                  : 'bg-[#2DD4BF]'
+              }`}
+            />
+            {isUsingDemoFleetFallback || isUsingDemoShelterFallback
+              ? 'DEMO FALLBACK ACTIVE · SIMULATED REFERENCE DATA'
+              : `LIVE DB · FLEET: ${fleetProvenanceLabels.badgeLabel} · SHELTERS: ${shelterProvenanceLabels.badgeLabel}`}
           </span>
           <LiveStatusIndicator
             status={liveStatus}
@@ -741,6 +835,86 @@ function OperatorMapContent() {
           />
         </div>
       </div>
+
+      {/* Explicit Loading / Error / Stale Selection Notices (Never silently replace with demo data) */}
+      {(fleetLoadState === 'loading' ||
+        sheltersLoadState === 'loading' ||
+        fleetLoadState === 'error' ||
+        sheltersLoadState === 'error' ||
+        staleSelectionNotice) && (
+        <div className="px-4 py-2 bg-[#141414] border-b border-[#262626] flex flex-col gap-1.5 text-xs z-30 shrink-0">
+          {(fleetLoadState === 'loading' || sheltersLoadState === 'loading') && (
+            <div
+              data-testid="live-resources-loading-notice"
+              className="flex items-center gap-2 text-[#A3A3A3] font-geist-mono text-[11px]"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#38BDF8] animate-pulse" />
+              <span>Loading authoritative fleet and shelter inventory from PostgreSQL...</span>
+            </div>
+          )}
+
+          {(fleetLoadState === 'error' || sheltersLoadState === 'error') && (
+            <div
+              data-testid="live-resources-error-banner"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg bg-[#F87171]/10 border border-[#F87171]/30 text-[#FAFAFA]"
+            >
+              <div className="flex items-start gap-2">
+                <IconInfo className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-[#F87171]">
+                    {isUsingDemoFleetFallback || isUsingDemoShelterFallback
+                      ? 'Demo Reference Fallback Active (SIMULATED) — Live API Unavailable: '
+                      : 'Live Fleet / Shelter Inventory Unavailable: '}
+                  </span>
+                  <span className="text-[#E5E5E5]">
+                    {fleetLoadError ||
+                      sheltersLoadError ||
+                      'Could not load authoritative database inventory.'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void loadLiveFleetAndShelters()}
+                  className="px-2.5 py-1 rounded bg-[#1C1C1C] hover:bg-[#232323] border border-[#333333] text-[#FAFAFA] text-[11px] font-medium cursor-pointer"
+                >
+                  Retry Live API
+                </button>
+                <button
+                  type="button"
+                  data-testid="toggle-demo-fallback-btn"
+                  onClick={() => setShowDemoFallback((v) => !v)}
+                  className="px-2.5 py-1 rounded bg-[#FBBF24]/15 hover:bg-[#FBBF24]/25 border border-[#FBBF24]/40 text-[#FBBF24] text-[11px] font-medium cursor-pointer"
+                >
+                  {showDemoFallback
+                    ? 'Hide Demo Reference (SIMULATED)'
+                    : 'Load Demo Reference (SIMULATED)'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {staleSelectionNotice && (
+            <div
+              data-testid="stale-selection-notice"
+              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#FBBF24]/10 border border-[#FBBF24]/30 text-[#FBBF24]"
+            >
+              <div className="flex items-center gap-2">
+                <IconInfo className="w-4 h-4 shrink-0" />
+                <span>{staleSelectionNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStaleSelectionNotice(null)}
+                className="px-2 py-0.5 rounded bg-[#1C1C1C] border border-[#333333] text-[#FAFAFA] text-[11px] cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main Map Canvas and Inspector Workspace */}
       <div className="flex-1 relative flex overflow-hidden">
@@ -843,7 +1017,7 @@ function OperatorMapContent() {
                       className="rounded accent-[#2DD4BF] w-3.5 h-3.5 cursor-pointer"
                     />
                     <IconFleet className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    <span className="font-medium">Reference Fleet</span>
+                    <span className="font-medium">{fleetProvenanceLabels.layerLabel}</span>
                     <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#2DD4BF]/20 text-[#2DD4BF] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {combinedFleet.length}
                     </span>
@@ -859,7 +1033,7 @@ function OperatorMapContent() {
                       onChange={() => toggleLayer('shelters')}
                       className="rounded accent-[#4ADE80] w-3.5 h-3.5 cursor-pointer"
                     />
-                    <span className="font-medium">Relief Shelters</span>
+                    <span className="font-medium">{shelterProvenanceLabels.layerLabel}</span>
                     <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#4ADE80]/20 text-[#4ADE80] font-geist-mono text-[10px] font-semibold tabular-nums">
                       {combinedShelters.length}
                     </span>
@@ -1524,11 +1698,13 @@ function OperatorMapContent() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded bg-[#2DD4BF]" />
-                <span>Reference Fleet [SIMULATED]</span>
+                <span data-testid="legend-fleet-label">{fleetProvenanceLabels.legendLabel}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded bg-[#4ADE80]" />
-                <span>Reference Shelter [SIMULATED · Unverified]</span>
+                <span data-testid="legend-shelter-label">
+                  {shelterProvenanceLabels.legendLabel}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded border border-dashed border-[#F87171] bg-[#F87171]/20 inline-block" />

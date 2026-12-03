@@ -827,6 +827,14 @@ export function formatUnservedReason(reason?: string, message?: string): string 
       return 'Incident coordinates are outside the authorized emergency operations boundary.';
     case 'TIME_WINDOW_EXCEEDED':
       return 'Estimated mission transit duration exceeds maximum safe operating window.';
+    case 'REQUEST_NOT_FOUND':
+      return 'This rescue request no longer exists in the database. Selection has been refreshed.';
+    case 'REQUEST_NOT_PENDING':
+      return 'This request is no longer in PENDING status and cannot be scheduled in a new proposal.';
+    case 'REQUEST_FLAGGED_DUPLICATE':
+      return 'This request is flagged as a duplicate and is excluded from solver planning.';
+    case 'REQUEST_EXCLUDED_BY_SOLVER':
+      return 'This request was omitted from the solver proposal; refresh map data and verify constraints.';
     default:
       return (
         reason ||

@@ -8,6 +8,7 @@ import type {
   RescueRequest,
   BlockedZone,
   FloodForecastContext,
+  ResourceStatus,
   ResourceType,
 } from '@floodrelay/shared';
 import type { AssignmentRecord } from '@/lib/api/types';
@@ -38,7 +39,7 @@ export interface StagedAsset {
   speedKmH: number;
   lat: number;
   lng: number;
-  status: 'AVAILABLE' | 'ASSIGNED' | 'STANDBY';
+  status: ResourceStatus | 'STANDBY';
   depotName: string;
   source?: string;
 }
@@ -714,11 +715,17 @@ export default function LeafletMapCanvas({
                 <Popup>
                   <div className="text-xs p-1 space-y-1">
                     <div className="font-bold text-on-surface">{craft.name}</div>
-                    <div className="text-[10px] font-mono font-bold text-amber-700 uppercase">
-                      {`${craft.source || 'SIMULATED'} • Reference Fleet (Demo Only)`}
+                    <div
+                      className={`text-[10px] font-mono font-bold uppercase ${
+                        craft.source === 'REAL' ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {craft.source === 'REAL'
+                        ? `REAL • Authoritative Fleet (${craft.status})`
+                        : `${craft.source || 'SIMULATED'} • Reference Fleet (Demo Only)`}
                     </div>
                     <div className="text-[10px] text-on-surface-variant">
-                      Cap: {craft.capacity} pax • Depot: {craft.depotName}
+                      Cap: {craft.capacity} pax • Status: {craft.status} • Depot: {craft.depotName}
                     </div>
                   </div>
                 </Popup>
@@ -752,12 +759,19 @@ export default function LeafletMapCanvas({
                 <Popup>
                   <div className="text-xs p-1 space-y-1">
                     <div className="font-bold text-on-surface">{shelter.name}</div>
-                    <div className="text-[10px] font-mono font-bold text-amber-700 uppercase">
-                      {`${shelter.source || 'SIMULATED'} • Unverified Reference`}
+                    <div
+                      className={`text-[10px] font-mono font-bold uppercase ${
+                        shelter.source === 'REAL' ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {shelter.source === 'REAL'
+                        ? 'REAL • Operational Relief Shelter'
+                        : `${shelter.source || 'SIMULATED'} • Unverified Reference`}
                     </div>
                     <div className="text-[11px] text-slate-700 font-semibold">{shelter.status}</div>
                     <div className="text-[10px] text-on-surface-variant">
-                      Simulated Reference: {shelter.availableBeds} / {shelter.capacity} Beds
+                      {shelter.source === 'REAL' ? 'Available Beds' : 'Simulated Reference'}:{' '}
+                      {shelter.availableBeds} / {shelter.capacity} Beds
                     </div>
                   </div>
                 </Popup>
