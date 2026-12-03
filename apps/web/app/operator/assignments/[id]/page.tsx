@@ -9,6 +9,11 @@ import { ApiClientError } from '@/lib/api/errors';
 import { useOperatorAuth } from '@/lib/auth/OperatorAuthContext';
 import { hasPermission } from '@/lib/auth/permissions';
 import type { AssignmentRecord } from '@/lib/api/types';
+import {
+  evaluateAssignmentCommitEligibility,
+  formatCommitErrorMessage,
+  INITIAL_SAFETY_CHECKLIST,
+} from '@/lib/assignments/commitEligibility';
 import RepairComparison from '@/components/operator/repair/RepairComparison';
 import {
   formatDistanceKm,
@@ -45,11 +50,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
   const [showRepairComparison, setShowRepairComparison] = useState<boolean>(false);
 
   // Interactive checklist states
-  const [checklist, setChecklist] = useState({
-    draftClearance: false,
-    shelterCapacity: false,
-    medicalProtocol: false,
-  });
+  const [checklist, setChecklist] = useState(INITIAL_SAFETY_CHECKLIST);
 
   const [showCommitModal, setShowCommitModal] = useState(false);
   const [operatorNotes, setOperatorNotes] = useState('');
@@ -58,6 +59,14 @@ export default function AssignmentReviewPage({ params }: PageProps) {
   const [commitSuccessAlert, setCommitSuccessAlert] = useState<string | null>(null);
   const [freezingStopId, setFreezingStopId] = useState<string | null>(null);
   const [stopModifyError, setStopModifyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setChecklist({ ...INITIAL_SAFETY_CHECKLIST });
+    setShowCommitModal(false);
+    setOperatorNotes('');
+    setCommitError(null);
+    setCommitSuccessAlert(null);
+  }, [planId]);
 
   const fetchAssignment = useCallback(async () => {
     try {
@@ -87,6 +96,19 @@ export default function AssignmentReviewPage({ params }: PageProps) {
   const handleCommitPlan = async () => {
     if (isCommitting || !plan) return;
 
+    const currentEligibility = evaluateAssignmentCommitEligibility({
+      plan,
+      canCommit,
+      checklist,
+    });
+    if (!currentEligibility.canCommitPlan) {
+      setCommitError(
+        currentEligibility.blockingReason ||
+          'Assignment plan is not eligible for commitment right now.',
+      );
+      return;
+    }
+
     try {
       setIsCommitting(true);
       setCommitError(null);
@@ -103,47 +125,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
         `Assignment plan ${plan.id} successfully committed! All route stops are now frozen and requests marked as ASSIGNED.`,
       );
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        if (
-          err.statusCode === 409 ||
-          err.code === 'ALREADY_COMMITTED' ||
-          err.code === 'VERSION_CONFLICT'
-        ) {
-          setCommitError(
-            'Version Conflict (409): This assignment plan has already been committed or modified by another operator. Please refresh to load the latest state.',
-          );
-        } else if (err.code === 'REQUEST_ALREADY_ASSIGNED') {
-          setCommitError(
-            'One or more requests in this plan have already been assigned to another plan. Please generate a fresh proposal.',
-          );
-        } else if (err.code === 'SIMULATED_RESOURCE_FORBIDDEN') {
-          setCommitError(
-            'Operational Commitment Forbidden (409): Cannot commit an assignment plan containing simulated resources in operational dispatch mode. Ensure all plan assets are authentic registered operational vehicles.',
-          );
-        } else if (err.code === 'SIMULATED_REQUEST_FORBIDDEN') {
-          setCommitError(
-            'Operational Commitment Forbidden (409): Cannot commit an assignment plan containing simulated requests in operational dispatch mode. Operational plans must serve authentic reported requests.',
-          );
-        } else if (err.code === 'SIMULATED_SHELTER_FORBIDDEN') {
-          setCommitError(
-            'Operational Commitment Forbidden (409): Cannot commit an assignment plan containing simulated destination shelters in operational dispatch mode. Ensure all drop-off destinations are authentic registered emergency shelters.',
-          );
-        } else if (err.code === 'SHELTER_UNAVAILABLE') {
-          setCommitError(`Shelter Unavailable (409): ${err.message}`);
-        } else if (err.code === 'SHELTER_NOT_FOUND') {
-          setCommitError(`Shelter Not Found (409): ${err.message}`);
-        } else if (err.code === 'SHELTER_CAPACITY_EXCEEDED') {
-          setCommitError(`Shelter Capacity Exceeded (409): ${err.message}`);
-        } else if (err.code === 'RESOURCE_UNAVAILABLE') {
-          setCommitError(`Resource Unavailable (409): ${err.message}`);
-        } else if (err.code === 'RESOURCE_NOT_FOUND') {
-          setCommitError(`Resource Not Found (409): ${err.message}`);
-        } else {
-          setCommitError(err.message);
-        }
-      } else {
-        setCommitError((err as Error).message || 'Failed to commit assignment plan.');
-      }
+      setCommitError(formatCommitErrorMessage(err));
     } finally {
       setIsCommitting(false);
     }
@@ -198,18 +180,13 @@ export default function AssignmentReviewPage({ params }: PageProps) {
     );
   }
 
-  const isProposed = plan.status === 'PROPOSED';
-  const isSimulatedPlan =
-    plan.provenance === 'SIMULATED' ||
-    plan.provenance === 'MIXED' ||
-    Boolean(plan.hasSimulatedResources) ||
-    Boolean(plan.hasSimulatedRequests) ||
-    Boolean(plan.hasSimulatedShelters) ||
-    Boolean(plan.hasUnresolvedProvenance);
-
-  const allChecked =
-    checklist.draftClearance && checklist.shelterCapacity && checklist.medicalProtocol;
-  const canCommitPlan = isProposed && allChecked && canCommit && !isSimulatedPlan;
+  const {
+    isProposed,
+    isSimulatedPlan,
+    simulatedReasons,
+    canCommitPlan,
+    blockingReason,
+  } = evaluateAssignmentCommitEligibility({ plan, canCommit, checklist });
   const routes = plan.routes || [];
   const unserved = plan.unserved || [];
 
@@ -345,20 +322,13 @@ export default function AssignmentReviewPage({ params }: PageProps) {
             {isProposed ? (
               <button
                 type="button"
+                data-testid="commit-header-button"
                 disabled={!canCommitPlan}
                 onClick={() => {
                   setCommitError(null);
                   setShowCommitModal(true);
                 }}
-                title={
-                  !canCommit
-                    ? 'Dispatcher or Admin authorization required to commit assignment plans'
-                    : isSimulatedPlan
-                      ? 'Operational commitment is disabled for plans incorporating simulated assets, synthetic requests, or test shelters'
-                      : !allChecked
-                        ? 'Complete all safety checklist items before committing'
-                        : 'Commit assignment plan'
-                }
+                title={blockingReason ?? 'Commit assignment plan'}
                 className={`h-9 px-4 rounded-md text-xs font-semibold transition-all flex items-center gap-2 ${
                   canCommitPlan
                     ? 'bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#0A0A0A]'
@@ -390,8 +360,9 @@ export default function AssignmentReviewPage({ params }: PageProps) {
               </div>
               <p className="text-[#A3A3A3] mt-1 leading-relaxed">
                 This plan incorporates simulated assets, synthetic requests, or test destination
-                shelters. Operational commitment is disabled to prevent simulated data from
-                contaminating live mission dispatch state.
+                shelters{simulatedReasons.length > 0 ? ` (${simulatedReasons.join(', ')})` : ''}.
+                Operational commitment is disabled to prevent simulated data from contaminating live
+                mission dispatch state.
               </p>
             </div>
           </div>
@@ -799,6 +770,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
               <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] cursor-pointer hover:bg-[#232323] transition-colors">
                 <input
                   type="checkbox"
+                  data-testid="checklist-draft-clearance"
                   disabled={!isProposed}
                   checked={checklist.draftClearance || !isProposed}
                   onChange={(e) =>
@@ -819,6 +791,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
               <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] cursor-pointer hover:bg-[#232323] transition-colors">
                 <input
                   type="checkbox"
+                  data-testid="checklist-shelter-capacity"
                   disabled={!isProposed}
                   checked={checklist.shelterCapacity || !isProposed}
                   onChange={(e) =>
@@ -839,6 +812,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
               <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#1C1C1C] border border-[#262626] cursor-pointer hover:bg-[#232323] transition-colors">
                 <input
                   type="checkbox"
+                  data-testid="checklist-medical-protocol"
                   disabled={!isProposed}
                   checked={checklist.medicalProtocol || !isProposed}
                   onChange={(e) =>
@@ -895,9 +869,23 @@ export default function AssignmentReviewPage({ params }: PageProps) {
 
             {isProposed ? (
               <div className="space-y-2 pt-1">
+                {commitError && !showCommitModal && (
+                  <div
+                    data-testid="commit-error-inline"
+                    className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171] flex items-start gap-2"
+                  >
+                    <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold">Commit Failed: </span>
+                      {commitError}
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
+                  data-testid="commit-confirm-trigger-button"
                   disabled={!canCommitPlan}
+                  title={blockingReason ?? 'Commit assignment plan'}
                   onClick={() => {
                     setCommitError(null);
                     setShowCommitModal(true);
@@ -911,9 +899,14 @@ export default function AssignmentReviewPage({ params }: PageProps) {
                   <IconUnlock className="w-3.5 h-3.5" />
                   <span>Confirm &amp; Commit Assignment Plan</span>
                 </button>
-                {!allChecked && (
-                  <p className="text-[11px] text-[#FBBF24] text-center font-medium">
-                    Acknowledge all 3 checklist safety items before committing.
+                {blockingReason && (
+                  <p
+                    data-testid="commit-blocking-reason"
+                    className={`text-[11px] text-center font-medium ${
+                      isSimulatedPlan || !canCommit ? 'text-[#F87171]' : 'text-[#FBBF24]'
+                    }`}
+                  >
+                    {blockingReason}
                   </p>
                 )}
               </div>
@@ -947,7 +940,10 @@ export default function AssignmentReviewPage({ params }: PageProps) {
             </div>
 
             {commitError && (
-              <div className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171] flex items-start gap-2">
+              <div
+                data-testid="commit-error-banner"
+                className="p-3 bg-[#F87171]/10 border border-[#F87171]/30 rounded-lg text-xs text-[#F87171] flex items-start gap-2"
+              >
                 <IconInfo className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold">Commit Failed: </span>
@@ -1000,6 +996,7 @@ export default function AssignmentReviewPage({ params }: PageProps) {
               </button>
               <button
                 type="button"
+                data-testid="commit-modal-submit"
                 onClick={handleCommitPlan}
                 disabled={isCommitting}
                 className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
